@@ -18,6 +18,8 @@ import {
   PutSpace,
   putGroupRoute,
   putSpaceRoute,
+  RECALL_LIMIT_MAX,
+  RecallItem,
   RecallRequest,
   routes,
   Source,
@@ -114,6 +116,62 @@ describe("contract v0 drafts", () => {
     const words = ["embed", "vector", "rank", "index", "bm25", "extract", "deriv", "chunk"];
     words.push("semantic", "similar", "score", "graph", "model", "search", "retriev");
     for (const word of words) expect(text, word).not.toContain(word);
+  });
+});
+
+describe("a recalled line's relevance", () => {
+  const line = { text: "x", heading: null, occurred_at: null, memory_ids: [] };
+
+  it.each([0, 0.42, 1, null])("takes %s", (relevance) =>
+    expect(RecallItem.safeParse({ ...line, relevance }).success).toBe(true),
+  );
+
+  it.each([-0.01, 1.01, Number.NaN, "0.5", undefined])("refuses %s", (relevance) =>
+    expect(RecallItem.safeParse({ ...line, relevance }).success).toBe(false),
+  );
+
+  it("is published as a number from 0 to 1, or null, on every line", () => {
+    const item = openApiDocument().components?.schemas?.RecallItem as {
+      required?: string[];
+      properties?: Record<string, unknown>;
+    };
+    expect(item.required).toContain("relevance");
+    expect(item.properties?.relevance).toMatchObject({
+      type: ["number", "null"],
+      minimum: 0,
+      maximum: 1,
+    });
+  });
+});
+
+describe("what a recall may ask for", () => {
+  const BODY = { question: "Where is my bicycle?" };
+
+  it.each([
+    [{ limit: 1 }],
+    [{ limit: RECALL_LIMIT_MAX }],
+    [{ min_relevance: 0 }],
+    [{ min_relevance: 1 }],
+    [{ limit: 5, min_relevance: 0.3 }],
+  ])("takes %j", (more) =>
+    expect(RecallRequest.safeParse({ ...BODY, ...more }).success).toBe(true),
+  );
+
+  it.each([
+    [{ limit: 0 }],
+    [{ limit: RECALL_LIMIT_MAX + 1 }],
+    [{ limit: 2.5 }],
+    [{ min_relevance: -0.1 }],
+    [{ min_relevance: 1.1 }],
+    [{ min_relevance: "0.5" }],
+  ])("refuses %j", (more) =>
+    expect(RecallRequest.safeParse({ ...BODY, ...more }).success).toBe(false),
+  );
+
+  it("needs neither, so a recall from before them is unchanged", () => {
+    const parsed = RecallRequest.parse(BODY);
+    expect(parsed).not.toHaveProperty("limit");
+    expect(parsed).not.toHaveProperty("min_relevance");
   });
 });
 

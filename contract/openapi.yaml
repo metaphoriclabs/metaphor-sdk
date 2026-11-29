@@ -432,11 +432,24 @@ components:
             the user can see. The newest come first, by the minute each was
             written. Memories written in the same minute come in order of ID,
             not the order they were written.
+        relevance:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          maximum: 1
+          description: How closely the line matches the question, from 0 to 1. A line
+            brought in with another, such as an earlier version of a fact or the
+            reply to a request, has the relevance of the line that brought it.
+            Null for a line placed by time, by quoted words or as structure,
+            such as the session's latest turns. It is not a probability, and the
+            lines are already in the order to read them.
       required:
         - text
         - heading
         - occurred_at
         - memory_ids
+        - relevance
     RecallRequest:
       type: object
       properties:
@@ -451,6 +464,20 @@ components:
           maximum: 10000
           default: 2000
           description: The most tokens the answer's lines may take together.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: "The most lines to return: the first `limit` of the lines the
+            budget allows, in their order. Unset, every line the budget allows
+            is returned."
+        min_relevance:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Leave out each line whose `relevance` is under this. A line whose
+            relevance is null is kept. Unset, no line is left out for its
+            relevance.
       required:
         - question
       additionalProperties: false

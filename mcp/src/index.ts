@@ -145,6 +145,9 @@ const RecallBody: z.ZodType<Pick<Recall, "items">> = z.object({
       heading: z.string().nullable(),
       occurred_at: z.string().nullable(),
       memory_ids: z.array(z.string()),
+      // Read but not shown: the lines already come in the order to read them. An API from
+      // before relevance sends none.
+      relevance: z.number().min(0).max(1).nullable().default(null),
     }),
   ),
 });

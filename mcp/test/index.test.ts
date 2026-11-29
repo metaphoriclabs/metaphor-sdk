@@ -34,10 +34,22 @@ describe("resultOf", () => {
       text: `- Code review: Prefers small PRs [from ${ID}]\n- Moved to Lisbon (2026-03-01)`,
       isError: false,
     });
+    // A line's relevance is not shown to the model, so the words are the same with it.
+    const related = {
+      items: body.items.map((item, n) => ({ ...item, relevance: n ? null : 0.8 })),
+    };
+    expect(resultOf("recall", 200, related)).toEqual(resultOf("recall", 200, body));
     expect(resultOf("recall", 200, { items: [] })).toEqual({
       text: "Nothing remembered bears on that.",
       isError: false,
     });
+  });
+
+  it("reads a recall whose line has a relevance it can't be as a failure", () => {
+    const line = { text: "x", heading: null, occurred_at: null, memory_ids: [] };
+    for (const relevance of [1.5, -0.1, "0.5"]) {
+      expect(resultOf("recall", 200, { items: [{ ...line, relevance }] }).isError).toBe(true);
+    }
   });
 
   it("reads a forget, and until when it can be undone", () => {

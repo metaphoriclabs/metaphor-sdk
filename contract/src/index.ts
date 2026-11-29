@@ -645,6 +645,9 @@ export type Memory = z.infer<typeof Memory>;
 export const MemoryList = z.object({ data: z.array(Memory), next }).openapi("MemoryList");
 export type MemoryList = z.infer<typeof MemoryList>;
 
+/** The most lines a recall may be asked to return. */
+export const RECALL_LIMIT_MAX = 200;
+
 /** A question for recall, and how much it may return. */
 export const RecallRequest = z
   .strictObject({
@@ -653,6 +656,14 @@ export const RecallRequest = z
     }),
     budget: z.int().min(100).max(10_000).default(2000).openapi({
       description: "The most tokens the answer's lines may take together.",
+    }),
+    limit: z.int().min(1).max(RECALL_LIMIT_MAX).optional().openapi({
+      description:
+        "The most lines to return: the first `limit` of the lines the budget allows, in their order. Unset, every line the budget allows is returned.",
+    }),
+    min_relevance: z.number().min(0).max(1).optional().openapi({
+      description:
+        "Leave out each line whose `relevance` is under this. A line whose relevance is null is kept. Unset, no line is left out for its relevance.",
     }),
   })
   .openapi("RecallRequest");
@@ -667,6 +678,10 @@ export const RecallItem = z
     memory_ids: z.array(MemoryId).max(20).openapi({
       description:
         "Up to 20 of the memories this line was made from, each one a memory the user can see. The newest come first, by the minute each was written. Memories written in the same minute come in order of ID, not the order they were written.",
+    }),
+    relevance: z.number().min(0).max(1).nullable().openapi({
+      description:
+        "How closely the line matches the question, from 0 to 1. A line brought in with another, such as an earlier version of a fact or the reply to a request, has the relevance of the line that brought it. Null for a line placed by time, by quoted words or as structure, such as the session's latest turns. It is not a probability, and the lines are already in the order to read them.",
     }),
   })
   .openapi("RecallItem");
