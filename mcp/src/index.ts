@@ -5,6 +5,9 @@
 // Each tool's input is held to the same rules as the Metaphor API's own field
 // (@metaphoriclabs/contract), and each answer has the API's shape, so the text here reads
 // the API's answers.
+//
+// Each description ends with the person's rules for that tool (./rules.ts), and the rule on a
+// space that is starting, since any of the three calls can be answered that way.
 
 import {
   type Forget as ForgetAnswer,
@@ -15,6 +18,15 @@ import {
   WrittenMemory,
 } from "@metaphoriclabs/contract";
 import { z } from "zod";
+import {
+  DONT_REMEMBER_RULE,
+  FORGET_RULE,
+  RECALL_RULE,
+  REMEMBER_RULE,
+  STARTING_RULE,
+} from "./rules.ts";
+
+export * from "./rules.ts";
 
 /** What the server tells a client the tools may do (MCP's ToolAnnotations). */
 export interface ToolAnnotations {
@@ -43,8 +55,7 @@ export const REMEMBER_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 
 const remember = {
   title: "Remember",
-  description:
-    "Keep something to recall in later conversations: a fact about the person, a preference, a decision, or what was done and why. Write it in plain words that will still make sense out of this conversation, one thing per call. Answers with the memory's ID.",
+  description: `Keep something to recall in later conversations. Answers with the memory's ID. ${REMEMBER_RULE} ${DONT_REMEMBER_RULE} ${STARTING_RULE}`,
   inputSchema: {
     content: WriteMemory.shape.content,
     idempotency_key: z
@@ -66,8 +77,7 @@ const remember = {
 
 const recall = {
   title: "Recall",
-  description:
-    "Find what is remembered that bears on a question, asked in plain words, such as `what does the person prefer for code review?`. Answers with lines of context, each with the IDs of the memories it came from. Ask before relying on what you think you know about the person or their work.",
+  description: `Find what is remembered that bears on a question, asked in plain words, such as \`what does the person prefer for code review?\`. Answers with lines of context, each with the IDs of the memories it came from. ${RECALL_RULE} ${STARTING_RULE}`,
   inputSchema: {
     question: RecallRequest.shape.question,
     budget: RecallRequest.shape.budget,
@@ -83,8 +93,7 @@ const recall = {
 
 const forget = {
   title: "Forget",
-  description:
-    "Forget memories by their IDs, as remember and recall give them. They leave recall at once. You can't undo it. The person can, until the time the answer gives, with their own API key that may forget: POST /v1/spaces/personal/forgets/{forget_id}/undo, with the forget's ID from the answer. After that, nothing of them can be read again. Forget only what the person asked to forget, or what is wrong.",
+  description: `Forget memories by their IDs, as remember and recall give them. They leave recall at once. You can't undo it. The person can, until the time the answer gives, with their own API key that may forget: POST /v1/spaces/personal/forgets/{forget_id}/undo, with the forget's ID from the answer. After that, nothing of them can be read again. ${FORGET_RULE} ${STARTING_RULE}`,
   inputSchema: {
     memory_ids: z.array(WrittenMemory.shape.id).min(1).max(100),
   },
