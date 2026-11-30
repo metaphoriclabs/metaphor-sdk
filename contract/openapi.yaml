@@ -263,8 +263,9 @@ components:
         id:
           type: string
           pattern: ^[0-9a-f]{32}$
-          description: A memory's ID, made from its source. The same source gives the same
-            ID in every space, so an ID names a memory only within its space.
+          description: A memory's ID, made from its source with a key of its space's own.
+            The same source gets a different ID in every space, and an ID names
+            a memory only within its space. A write answers with it.
           example: 4f1c9a7e2b8d06c3a5e9f17b20d4c8e6
         status:
           type: string
@@ -363,11 +364,14 @@ components:
             forgotten, the same content sent again changes nothing while the
             forget can be undone, and is then refused with `conflict`. Each
             author's source IDs are their own. The ID is kept sealed with its
-            memory and erased with it, but the memory's ID is a hash of it that
-            stays after the memory is forgotten, and in history after an erase.
-            A guess at the source ID can be checked against that hash, so it
-            must not hold content or personal data: use the source's own ID, not
-            a title, a sentence or a person's name."
+            memory and erased with it. The memory's ID is made from it with a
+            key of the space's own, and stays after the memory is forgotten, and
+            in history after an erase; erasing the space deletes the key, so a
+            guess at the source ID can no longer be checked against it. A memory
+            written before its space had that key keeps an ID made with no key,
+            which a guess can be checked against. So a source ID must not hold
+            content or personal data: use the source's own ID, not a title, a
+            sentence or a person's name."
           example: ticket-1042
         url:
           type:
@@ -424,8 +428,9 @@ components:
           items:
             type: string
             pattern: ^[0-9a-f]{32}$
-            description: A memory's ID, made from its source. The same source gives the same
-              ID in every space, so an ID names a memory only within its space.
+            description: A memory's ID, made from its source with a key of its space's own.
+              The same source gets a different ID in every space, and an ID
+              names a memory only within its space. A write answers with it.
             example: 4f1c9a7e2b8d06c3a5e9f17b20d4c8e6
           maxItems: 20
           description: Up to 20 of the memories this line was made from, each one a memory
@@ -568,9 +573,9 @@ components:
               items:
                 type: string
                 pattern: ^[0-9a-f]{32}$
-                description: A memory's ID, made from its source. The same source gives the same
-                  ID in every space, so an ID names a memory only within its
-                  space.
+                description: A memory's ID, made from its source with a key of its space's own.
+                  The same source gets a different ID in every space, and an ID
+                  names a memory only within its space. A write answers with it.
                 example: 4f1c9a7e2b8d06c3a5e9f17b20d4c8e6
               minItems: 1
               maxItems: 100
@@ -605,12 +610,15 @@ components:
                     content sent again changes nothing while the forget can be
                     undone, and is then refused with `conflict`. Each author's
                     source IDs are their own. The ID is kept sealed with its
-                    memory and erased with it, but the memory's ID is a hash of
-                    it that stays after the memory is forgotten, and in history
-                    after an erase. A guess at the source ID can be checked
-                    against that hash, so it must not hold content or personal
-                    data: use the source's own ID, not a title, a sentence or a
-                    person's name."
+                    memory and erased with it. The memory's ID is made from it
+                    with a key of the space's own, and stays after the memory is
+                    forgotten, and in history after an erase; erasing the space
+                    deletes the key, so a guess at the source ID can no longer
+                    be checked against it. A memory written before its space had
+                    that key keeps an ID made with no key, which a guess can be
+                    checked against. So a source ID must not hold content or
+                    personal data: use the source's own ID, not a title, a
+                    sentence or a person's name."
                   example: ticket-1042
               required:
                 - name
@@ -655,8 +663,9 @@ components:
         id:
           type: string
           pattern: ^[0-9a-f]{32}$
-          description: A memory's ID, made from its source. The same source gives the same
-            ID in every space, so an ID names a memory only within its space.
+          description: A memory's ID, made from its source with a key of its space's own.
+            The same source gets a different ID in every space, and an ID names
+            a memory only within its space. A write answers with it.
           example: 4f1c9a7e2b8d06c3a5e9f17b20d4c8e6
         content:
           type: string
@@ -1619,12 +1628,14 @@ paths:
         - schema:
             type: string
             pattern: ^[0-9a-f]{32}$
-            description: A memory's ID, made from its source. The same source gives the same
-              ID in every space, so an ID names a memory only within its space.
+            description: A memory's ID, made from its source with a key of its space's own.
+              The same source gets a different ID in every space, and an ID
+              names a memory only within its space. A write answers with it.
             example: 4f1c9a7e2b8d06c3a5e9f17b20d4c8e6
           required: true
-          description: A memory's ID, made from its source. The same source gives the same
-            ID in every space, so an ID names a memory only within its space.
+          description: A memory's ID, made from its source with a key of its space's own.
+            The same source gets a different ID in every space, and an ID names
+            a memory only within its space. A write answers with it.
           name: memory_id
           in: path
         - schema:
