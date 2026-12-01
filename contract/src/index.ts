@@ -21,6 +21,8 @@ const ERROR_CODES = [
   "unauthenticated",
   "forbidden",
   "not-found",
+  "not-ready",
+  "not-saved",
   "key-limit",
   "conflict",
   "forget-undone",
@@ -31,6 +33,7 @@ const ERROR_CODES = [
   "unsupported-media-type",
   "rate-limited",
   "open-forgets",
+  "inbox-full",
   "internal",
   "unavailable",
 ] as const;
@@ -48,6 +51,21 @@ export const OPEN_FORGETS_LIMIT = 5_000;
 export const FORGETS_PER_HOUR = 200;
 
 /**
+ * How much one space holds accepted and not yet written: at most `messages` memories, taking
+ * at most `bytes` of content between them. A write past either answers 429 `inbox-full`.
+ */
+export const INBOX_LIMITS = { messages: 1_000, bytes: 8 * 1024 * 1024 } as const;
+
+/**
+ * How long a space tries to write a memory it accepted before it stops and drops it, in
+ * hours. A read of it then answers 404 `not-saved` for NOT_SAVED_KEPT_DAYS.
+ */
+export const WRITE_TRIES_HOURS = 24;
+
+/** How many days a read of a memory that could not be saved answers `not-saved`. */
+export const NOT_SAVED_KEPT_DAYS = 31;
+
+/**
  * The HTTP status each code always comes with: one entry for every code in `ERROR_CODES`, and
  * no other. A code is never renamed or given another status: a client may branch on it. New
  * codes may be added, so a client treats one it does not know by its status alone.
@@ -57,6 +75,8 @@ export const ERROR_STATUS = {
   unauthenticated: 401,
   forbidden: 403,
   "not-found": 404,
+  "not-ready": 404,
+  "not-saved": 404,
   "key-limit": 409,
   conflict: 409,
   "forget-undone": 409,
@@ -67,6 +87,7 @@ export const ERROR_STATUS = {
   "unsupported-media-type": 415,
   "rate-limited": 429,
   "open-forgets": 429,
+  "inbox-full": 429,
   internal: 500,
   unavailable: 503,
 } as const satisfies Record<(typeof ERROR_CODES)[number], number>;
@@ -80,6 +101,8 @@ export const ErrorCode = z.enum(ERROR_CODES).openapi("ErrorCode", {
     "- `unauthenticated` (401): no valid API key was sent.",
     "- `forbidden` (403): the API key does not allow this.",
     "- `not-found` (404): no such route, or no such thing at it.",
+    "- `not-ready` (404): the memory was accepted and is waiting to be written. Read it again in a few seconds.",
+    `- \`not-saved\` (404): the memory was accepted, but could not be written in ${WRITE_TRIES_HOURS} hours, so it was dropped and nothing of it is kept. Write it again. This answer is given for ${NOT_SAVED_KEPT_DAYS} days, then \`not-found\`.`,
     "- `key-limit` (409): the tenant or the user holds as many working keys as it may.",
     "- `conflict` (409): the request disagrees with what is kept, such as a source ID already used.",
     "- `forget-undone` (409): a forget sent again under an `Idempotency-Key` whose forget was undone. Nothing was taken.",
@@ -90,6 +113,7 @@ export const ErrorCode = z.enum(ERROR_CODES).openapi("ErrorCode", {
     "- `unsupported-media-type` (415): the body was not sent as `application/json`.",
     `- \`rate-limited\` (429): too many requests, or a space's ${FORGETS_PER_HOUR} forgets this hour. Wait the seconds \`Retry-After\` gives.`,
     `- \`open-forgets\` (429): the space holds ${OPEN_FORGETS_LIMIT.toLocaleString("en")} forgets open. \`frees_at\` says when the earliest one's undo window ends, at most 30 days away. Undoing a forget frees a place at once.`,
+    `- \`inbox-full\` (429): the space holds ${INBOX_LIMITS.messages.toLocaleString("en")} memories, or ${INBOX_LIMITS.bytes / 1024 / 1024} MiB, accepted and not yet written. Nothing was kept. Wait the seconds \`Retry-After\` gives.`,
     "- `internal` (500): something went wrong. Try again.",
     "- `unavailable` (503): the request could not be checked or served. Try again. When `Retry-After` is sent, nothing was done: send the request again after that many seconds.",
     "",
@@ -902,7 +926,7 @@ export const writeMemoryRoute = createRoute({
   method: "post",
   path: "/v1/spaces/{space_id}/memories",
   summary: "Write a memory",
-  description: `Needs \`memories:write\`. Answers once the memory is kept, before it is ready for recall. The acting user is its author. An audience naming a group that does not exist and one naming a group the user is not in are refused the same. The body may be up to ${BODY_LIMITS.writeMemory.toLocaleString("en")} bytes.`,
+  description: `Needs \`memories:write\`. Answers once the memory is kept, before it is ready for recall. The space writes it in order behind the memories accepted before it, usually within seconds. Until then, reading it answers 404 \`not-ready\`, and recall does not return it. A memory the space cannot write in ${WRITE_TRIES_HOURS} hours is dropped, and reading it answers 404 \`not-saved\`. A space holds at most ${INBOX_LIMITS.messages.toLocaleString("en")} memories, or ${INBOX_LIMITS.bytes / 1024 / 1024} MiB, accepted and not yet written; past that a write answers 429 \`inbox-full\` and keeps nothing. The acting user is its author. An audience naming a group that does not exist and one naming a group the user is not in are refused the same. The body may be up to ${BODY_LIMITS.writeMemory.toLocaleString("en")} bytes.`,
   security,
   request: {
     headers: actingUser,
@@ -921,6 +945,9 @@ export const writeMemoryRoute = createRoute({
     ),
     413: tooLarge(BODY_LIMITS.writeMemory),
     415: json,
+    429: refused(
+      `\`rate-limited\`: the API key sent more than 600 requests in a minute, the user's keys together more than 2000, or the tenant's keys together more than 6000. \`inbox-full\`: the space holds ${INBOX_LIMITS.messages.toLocaleString("en")} memories, or ${INBOX_LIMITS.bytes / 1024 / 1024} MiB, accepted and not yet written. Nothing was kept. Either way, wait the seconds \`Retry-After\` gives.`,
+    ),
     503: refused(
       "The request could not be checked, or the tenant is not set up to take memories yet. Try again later.",
     ),
@@ -960,7 +987,9 @@ export const getMemoryRoute = createRoute({
   responses: {
     200: { description: "The memory.", content: { "application/json": { schema: Memory } } },
     ...acting,
-    404: refused("No such memory, or no such shared space."),
+    404: refused(
+      `\`not-found\`: no such memory, or no such shared space. \`not-ready\`: the memory was accepted and is waiting to be written; read it again in a few seconds. \`not-saved\`: the memory was accepted but could not be written in ${WRITE_TRIES_HOURS} hours, so it was dropped and nothing of it is kept; write it again. \`not-saved\` is answered for ${NOT_SAVED_KEPT_DAYS} days, then \`not-found\`.`,
+    ),
     409: erasedOrRefused,
   },
 });
@@ -1063,7 +1092,7 @@ export const forgetRoute = createRoute({
       },
     },
     503: refused(
-      "The request could not be checked, or the tenant is not set up for this space yet. Try again later.",
+      "The request could not be checked, or the tenant is not set up for this space yet. Try again later. A forget naming a memory that is still waiting to be written first waits for it; when that takes too long, nothing is taken and `Retry-After` gives the seconds to wait before sending the forget again.",
     ),
   },
 });

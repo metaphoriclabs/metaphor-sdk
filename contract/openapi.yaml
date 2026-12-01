@@ -18,6 +18,8 @@ components:
         - unauthenticated
         - forbidden
         - not-found
+        - not-ready
+        - not-saved
         - key-limit
         - conflict
         - forget-undone
@@ -28,6 +30,7 @@ components:
         - unsupported-media-type
         - rate-limited
         - open-forgets
+        - inbox-full
         - internal
         - unavailable
       description: >-
@@ -42,6 +45,13 @@ components:
         - `forbidden` (403): the API key does not allow this.
 
         - `not-found` (404): no such route, or no such thing at it.
+
+        - `not-ready` (404): the memory was accepted and is waiting to be
+        written. Read it again in a few seconds.
+
+        - `not-saved` (404): the memory was accepted, but could not be written
+        in 24 hours, so it was dropped and nothing of it is kept. Write it
+        again. This answer is given for 31 days, then `not-found`.
 
         - `key-limit` (409): the tenant or the user holds as many working keys
         as it may.
@@ -75,6 +85,10 @@ components:
         - `open-forgets` (429): the space holds 5,000 forgets open. `frees_at`
         says when the earliest one's undo window ends, at most 30 days away.
         Undoing a forget frees a place at once.
+
+        - `inbox-full` (429): the space holds 1,000 memories, or 8 MiB, accepted
+        and not yet written. Nothing was kept. Wait the seconds `Retry-After`
+        gives.
 
         - `internal` (500): something went wrong. Try again.
 
@@ -949,8 +963,14 @@ paths:
     post:
       summary: Write a memory
       description: Needs `memories:write`. Answers once the memory is kept, before it
-        is ready for recall. The acting user is its author. An audience naming a
-        group that does not exist and one naming a group the user is not in are
+        is ready for recall. The space writes it in order behind the memories
+        accepted before it, usually within seconds. Until then, reading it
+        answers 404 `not-ready`, and recall does not return it. A memory the
+        space cannot write in 24 hours is dropped, and reading it answers 404
+        `not-saved`. A space holds at most 1,000 memories, or 8 MiB, accepted
+        and not yet written; past that a write answers 429 `inbox-full` and
+        keeps nothing. The acting user is its author. An audience naming a group
+        that does not exist and one naming a group the user is not in are
         refused the same. The body may be up to 524,288 bytes.
       security: *a1
       parameters:
@@ -1036,9 +1056,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "429":
-          description: The API key sent more than 600 requests in a minute, the user's
-            keys together more than 2000, or the tenant's keys together more
-            than 6000. Wait the seconds `Retry-After` gives.
+          description: "`rate-limited`: the API key sent more than 600 requests in a
+            minute, the user's keys together more than 2000, or the tenant's
+            keys together more than 6000. `inbox-full`: the space holds 1,000
+            memories, or 8 MiB, accepted and not yet written. Nothing was kept.
+            Either way, wait the seconds `Retry-After` gives."
           content:
             application/json:
               schema:
@@ -1419,7 +1441,10 @@ paths:
                 $ref: "#/components/schemas/Error"
         "503":
           description: The request could not be checked, or the tenant is not set up for
-            this space yet. Try again later.
+            this space yet. Try again later. A forget naming a memory that is
+            still waiting to be written first waits for it; when that takes too
+            long, nothing is taken and `Retry-After` gives the seconds to wait
+            before sending the forget again.
           content:
             application/json:
               schema:
@@ -1678,7 +1703,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such memory, or no such shared space.
+          description: "`not-found`: no such memory, or no such shared space. `not-ready`:
+            the memory was accepted and is waiting to be written; read it again
+            in a few seconds. `not-saved`: the memory was accepted but could not
+            be written in 24 hours, so it was dropped and nothing of it is kept;
+            write it again. `not-saved` is answered for 31 days, then
+            `not-found`."
           content:
             application/json:
               schema:
