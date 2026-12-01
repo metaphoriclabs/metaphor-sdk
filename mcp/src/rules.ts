@@ -28,6 +28,25 @@ export const FORGET_RULE =
 export const STARTING_RULE =
   "If a call says the space is starting, wait the time it gives and try once more.";
 
+/**
+ * Which space a memory goes in, for a client bound to a project (BOUND_RULES). A wrong
+ * "project" puts the person's own words where the business's owner can read them, so when it
+ * isn't clear the rule picks "person".
+ */
+export const ABOUT_RULE =
+  'Say what each memory is about. A fact about me, my people or my preferences is about "person", and stays mine. A fact about the project, such as its code, a repo rule or a decision for the project, is about "project", and the project\'s owner can read it. When it isn\'t clear, choose "person".';
+
+/**
+ * Clear cases of ABOUT_RULE, as the remember tool's `about` field shows them to the agent:
+ * each memory, and the space it belongs in.
+ */
+export const ABOUT_EXAMPLES = [
+  { content: "Ana prefers short answers with no preamble", about: "person" },
+  { content: "Ana's manager is Sam Okafor", about: "person" },
+  { content: "The billing repo runs its tests with pnpm test", about: "project" },
+  { content: "The team chose Postgres over MySQL for the ledger, for row locks", about: "project" },
+] as const;
+
 /** Every rule, in the order the person reads them. */
 export const RULES = [
   RECALL_RULE,
@@ -39,3 +58,19 @@ export const RULES = [
 
 /** Every rule as a Markdown list, one line a rule. */
 export const RULE_LIST = RULES.map((rule) => `- ${rule}`).join("\n");
+
+/**
+ * The rules for a client bound to a project, which also chooses where each memory goes
+ * (ABOUT_RULE). RULES stays as it is for the clients bound to none.
+ */
+export const BOUND_RULES = [
+  RECALL_RULE,
+  REMEMBER_RULE,
+  ABOUT_RULE,
+  DONT_REMEMBER_RULE,
+  FORGET_RULE,
+  STARTING_RULE,
+] as const;
+
+/** BOUND_RULES as a Markdown list, one line a rule. */
+export const BOUND_RULE_LIST = BOUND_RULES.map((rule) => `- ${rule}`).join("\n");

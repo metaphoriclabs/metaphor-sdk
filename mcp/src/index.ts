@@ -8,6 +8,11 @@
 //
 // Each description ends with the person's rules for that tool (./rules.ts), and the rule on a
 // space that is starting, since any of the three calls can be answered that way.
+//
+// A client the person bound to a project on the consent page gets BOUND_TOOLS: the same three,
+// working in two spaces, the person's own and theirs in the project, which the business's owner
+// can read. Remember says which one each memory is about, recall reads both and names each
+// line's space, and forget takes the space to forget in. Every other client keeps TOOLS.
 
 import {
   type Forget as ForgetAnswer,
@@ -19,6 +24,8 @@ import {
 } from "@metaphoriclabs/contract";
 import { z } from "zod";
 import {
+  ABOUT_EXAMPLES,
+  ABOUT_RULE,
   DONT_REMEMBER_RULE,
   FORGET_RULE,
   RECALL_RULE,
@@ -109,6 +116,51 @@ const forget = {
 /** Every tool, by the name a client calls it. */
 export const TOOLS = { remember, recall, forget } as const;
 
+/** The spaces a bound client's memories are in, as recall and forget name them. */
+const SPACES = ["personal", "project"] as const;
+
+const boundRemember = {
+  ...remember,
+  description: `Keep something to recall in later conversations, in the person's own space or in the project's. Answers with the memory's ID. ${REMEMBER_RULE} ${ABOUT_RULE} ${DONT_REMEMBER_RULE} ${STARTING_RULE}`,
+  inputSchema: {
+    ...remember.inputSchema,
+    about: z
+      .enum(["person", "project"])
+      .describe(
+        `What the memory is about. "person" keeps it in the person's own space, which only they read. "project" keeps it in the project's space, which the project's owner can read. When it isn't clear, choose "person". For example: ${ABOUT_EXAMPLES.map(({ content, about }) => `"${content}" is about "${about}"`).join("; ")}.`,
+      ),
+  },
+} satisfies ToolDefinition<z.ZodRawShape>;
+
+const boundRecall = {
+  ...recall,
+  description: `Find what is remembered that bears on a question, asked in plain words, such as \`what does the person prefer for code review?\`. Reads the person's own space and the project's. Answers with lines of context, each naming its space and the IDs of the memories it came from. ${RECALL_RULE} ${STARTING_RULE}`,
+} satisfies ToolDefinition<z.ZodRawShape>;
+
+const boundForget = {
+  ...forget,
+  description: `Forget memories by their IDs, as remember and recall give them, from one space. They leave recall at once. You can't undo it. The person can undo a forget in their own space, until the time the answer gives, with their own API key that may forget: POST /v1/spaces/personal/forgets/{forget_id}/undo, with the forget's ID from the answer. A forget in the project's space can't be undone. After that, nothing of them can be read again. ${FORGET_RULE} ${STARTING_RULE}`,
+  inputSchema: {
+    ...forget.inputSchema,
+    from: z
+      .enum(SPACES)
+      .optional()
+      .describe(
+        'The space the memories are in, as recall names it. Without it, "personal". IDs from different spaces go in separate calls.',
+      ),
+  },
+} satisfies ToolDefinition<z.ZodRawShape>;
+
+/**
+ * Every tool for a client the person bound to a project, by the name a client calls it. The
+ * names are TOOLS' own, so resultOf reads either.
+ */
+export const BOUND_TOOLS = {
+  remember: boundRemember,
+  recall: boundRecall,
+  forget: boundForget,
+} as const;
+
 export type ToolName = keyof typeof TOOLS;
 
 /** A tool's answer as the model reads it, and the API's own answer beside it. */
@@ -138,13 +190,17 @@ const parsed = <T>(schema: z.ZodType<T>, body: unknown): T | undefined => {
 };
 
 const WrittenBody: z.ZodType<Pick<WrittenAnswer, "id">> = z.object({ id: z.string() });
-const RecallBody: z.ZodType<Pick<Recall, "items">> = z.object({
+/** A recall's line, and for a client bound to a project, the space it came from. */
+type RecalledLine = Recall["items"][number] & { from?: (typeof SPACES)[number] | undefined };
+const RecallBody: z.ZodType<{ items: RecalledLine[] }> = z.object({
   items: z.array(
     z.object({
       text: z.string(),
       heading: z.string().nullable(),
       occurred_at: z.string().nullable(),
       memory_ids: z.array(z.string()),
+      // The line's space, for a client bound to a project. Others get none.
+      from: z.enum(SPACES).optional(),
       // Read but not shown: the lines already come in the order to read them. An API from
       // before relevance sends none.
       relevance: z.number().min(0).max(1).nullable().default(null),
@@ -179,7 +235,13 @@ export function resultOf(tool: ToolName, status: number, body: unknown): ToolRes
       const lines = recalled.items.map((item) => {
         const when = item.occurred_at === null ? "" : ` (${item.occurred_at})`;
         const heading = item.heading === null ? "" : `${item.heading}: `;
-        const from = item.memory_ids.length === 0 ? "" : ` [from ${item.memory_ids.join(", ")}]`;
+        const ids = item.memory_ids.join(", ");
+        const from =
+          item.from !== undefined
+            ? ` [from ${item.from}${ids === "" ? "" : `: ${ids}`}]`
+            : ids === ""
+              ? ""
+              : ` [from ${ids}]`;
         return `- ${heading}${item.text}${when}${from}`;
       });
       return { text: lines.join("\n"), isError: false };

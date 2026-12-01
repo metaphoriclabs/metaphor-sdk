@@ -3,7 +3,7 @@
 import { undoForgetRoute } from "@metaphoriclabs/contract";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { resultOf, TOOLS } from "../src/index.ts";
+import { BOUND_TOOLS, resultOf, TOOLS } from "../src/index.ts";
 
 /** `key` with only its group `group` (0 to 4) in uppercase, so each group's case is tested alone. */
 const upperIn = (key: string, group: number) =>
@@ -43,6 +43,39 @@ describe("resultOf", () => {
       text: "Nothing remembered bears on that.",
       isError: false,
     });
+  });
+
+  it("names each line's space, for a client bound to a project", () => {
+    const body = {
+      items: [
+        {
+          text: "Prefers small PRs",
+          heading: null,
+          occurred_at: null,
+          memory_ids: [ID],
+          from: "personal",
+        },
+        {
+          text: "Uses pnpm",
+          heading: null,
+          occurred_at: null,
+          memory_ids: [ID, ID],
+          from: "project",
+        },
+        {
+          text: "Moved to Lisbon",
+          heading: null,
+          occurred_at: null,
+          memory_ids: [],
+          from: "project",
+        },
+      ],
+    };
+    expect(resultOf("recall", 200, body).text).toBe(
+      `- Prefers small PRs [from personal: ${ID}]\n- Uses pnpm [from project: ${ID}, ${ID}]\n- Moved to Lisbon [from project]`,
+    );
+    const elsewhere = { items: [{ ...body.items[0], from: "shared" }] };
+    expect(resultOf("recall", 200, elsewhere).isError).toBe(true);
   });
 
   it("reads a recall whose line has a relevance it can't be as a failure", () => {
@@ -142,5 +175,51 @@ describe("TOOLS", () => {
     for (const memory_ids of [[], ["not an id"], Array(101).fill(ID)]) {
       expect(input("forget").safeParse({ memory_ids }).success).toBe(false);
     }
+  });
+});
+
+describe("BOUND_TOOLS", () => {
+  const bound = (tool: keyof typeof BOUND_TOOLS) => z.object(BOUND_TOOLS[tool].inputSchema);
+
+  it("are TOOLS' three, by the same names and with the same hints", () => {
+    expect(Object.keys(BOUND_TOOLS)).toEqual(Object.keys(TOOLS));
+    for (const name of ["remember", "recall", "forget"] as const) {
+      expect(BOUND_TOOLS[name].annotations).toEqual(TOOLS[name].annotations);
+    }
+  });
+
+  it("leave TOOLS as they were, so a client bound to no project sees no change", () => {
+    expect(Object.keys(TOOLS.remember.inputSchema)).toEqual(["content", "idempotency_key"]);
+    expect(Object.keys(TOOLS.forget.inputSchema)).toEqual(["memory_ids"]);
+    for (const tool of Object.values(TOOLS)) expect(tool.description).not.toContain("project");
+  });
+
+  it("ask what each memory is about, and take only the two spaces", () => {
+    expect(bound("remember").safeParse({ content: "Prefers tea" }).success).toBe(false);
+    for (const about of ["person", "project"]) {
+      expect(bound("remember").safeParse({ content: "Prefers tea", about }).success).toBe(true);
+    }
+    for (const about of ["personal", "shared", "", null]) {
+      expect(bound("remember").safeParse({ content: "x", about }).success, String(about)).toBe(
+        false,
+      );
+    }
+  });
+
+  it("forget in the person's own space unless told the project's", () => {
+    expect(bound("forget").safeParse({ memory_ids: [ID] }).success).toBe(true);
+    for (const from of ["personal", "project"]) {
+      expect(bound("forget").safeParse({ memory_ids: [ID], from }).success).toBe(true);
+    }
+    expect(bound("forget").safeParse({ memory_ids: [ID], from: "person" }).success).toBe(false);
+    expect(BOUND_TOOLS.forget.description).toContain(
+      "A forget in the project's space can't be undone.",
+    );
+  });
+
+  it("tell the agent the project's owner can read what is kept about the project", () => {
+    expect(BOUND_TOOLS.remember.inputSchema.about.description).toContain(
+      `"project" keeps it in the project's space, which the project's owner can read.`,
+    );
   });
 });
