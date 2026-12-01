@@ -677,7 +677,7 @@ export const RecallItem = z
     occurred_at: Time.nullable().openapi({ description: "When it happened, if known." }),
     memory_ids: z.array(MemoryId).max(20).openapi({
       description:
-        "Up to 20 of the memories this line was made from, each one a memory the user can see. The newest come first, by the minute each was written. Memories written in the same minute come in order of ID, not the order they were written.",
+        "Up to 20 of the memories this line was made from, each one a memory the user can see. The newest come first, by the minute each was written. Memories written in the same minute come in order of ID, not the order they were written. A line about an earlier version can name a memory a newer one replaced, which a list leaves out and a read by ID answers `not-found`.",
     }),
     relevance: z.number().min(0).max(1).nullable().openapi({
       description:
@@ -932,7 +932,7 @@ export const listMemoriesRoute = createRoute({
   path: "/v1/spaces/{space_id}/memories",
   summary: "List memories",
   description:
-    "Needs `memories:read`. The memories in the space the acting user can see or wrote, newest first, optionally only one agent's.",
+    "Needs `memories:read`. The memories in the space the acting user can see or wrote, newest first, optionally only one agent's. A memory a newer one replaced is left out.",
   security,
   request: {
     headers: actingUser,
@@ -954,7 +954,7 @@ export const getMemoryRoute = createRoute({
   path: "/v1/spaces/{space_id}/memories/{memory_id}",
   summary: "Read a memory",
   description:
-    "Needs `memories:read`. A memory the acting user can neither see nor wrote answers as if it did not exist.",
+    "Needs `memories:read`. A memory the acting user can neither see nor wrote answers as if it did not exist. So does one that was forgotten or that a newer one replaced, though a recall line about an earlier version can still name a replaced memory's ID.",
   security,
   request: { headers: actingUser, params: spaceParams.extend({ memory_id: MemoryId }) },
   responses: {
