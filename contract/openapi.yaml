@@ -3,7 +3,7 @@ info:
   title: Metaphor API
   version: "1"
 servers:
-  - url: https://api.metaphoric.io
+  - url: https://api.metaphorlabs.io
 components:
   securitySchemes:
     apiKey:

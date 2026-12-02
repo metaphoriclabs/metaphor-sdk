@@ -1,9 +1,9 @@
 import type { Health } from "@metaphoriclabs/contract";
 
-const DEFAULT_BASE_URL = "https://api.metaphoric.io";
+const DEFAULT_BASE_URL = "https://api.metaphorlabs.io";
 
 export interface ClientOptions {
-  /** API origin. Defaults to https://api.metaphoric.io. */
+  /** API origin. Defaults to https://api.metaphorlabs.io. */
   baseUrl?: string;
   apiKey: string;
 }

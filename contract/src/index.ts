@@ -1278,6 +1278,6 @@ export function openApiDocument(
   return app.getOpenAPI31Document({
     openapi: "3.1.0",
     info: { title: "Metaphor API", version: "1" },
-    servers: [{ url: "https://api.metaphoric.io" }],
+    servers: [{ url: "https://api.metaphorlabs.io" }],
   });
 }
