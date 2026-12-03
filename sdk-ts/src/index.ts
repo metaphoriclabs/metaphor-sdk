@@ -1,28 +1,46 @@
-import type { Health } from "@metaphoriclabs/contract";
+// The TypeScript SDK for the Metaphor API: remember, recall and forget, typed by
+// @metaphoriclabs/contract.
 
-const DEFAULT_BASE_URL = "https://api.metaphorlabs.io";
+import { type Client, type ClientOptions, makeClient, realWaits } from "./client.ts";
 
-export interface ClientOptions {
-  /** API origin. Defaults to https://api.metaphorlabs.io. */
-  baseUrl?: string;
-  apiKey: string;
-}
+export type {
+  ApiKeyList,
+  CreateApiKey,
+  ErrorCode,
+  Forget,
+  ForgetRequest,
+  Health,
+  Memory,
+  MemoryList,
+  NewApiKey,
+  Recall,
+  RecallRequest,
+  WriteMemory,
+  WrittenMemory,
+} from "@metaphoriclabs/contract";
+export type {
+  CallOptions,
+  Client,
+  ClientOptions,
+  ForgetOptions,
+  ListMemoriesQuery,
+  RememberInput,
+  SpaceCallOptions,
+  WaitOptions,
+} from "./client.ts";
+export { DEFAULT_BASE_URL } from "./client.ts";
+export {
+  type ApiErrorDetails,
+  MetaphorApiError,
+  MetaphorConnectionError,
+  MetaphorError,
+  MetaphorResponseError,
+} from "./errors.ts";
 
-export interface Client {
-  health(): Promise<Health>;
-}
-
-/** TypeScript client for the Metaphor API, typed from @metaphoriclabs/contract. */
-export function createClient({ baseUrl = DEFAULT_BASE_URL, apiKey }: ClientOptions): Client {
-  async function get<T>(path: string): Promise<T> {
-    const response = await fetch(new URL(path, baseUrl), {
-      headers: { authorization: `Bearer ${apiKey}` },
-    });
-    if (!response.ok) throw new Error(`GET ${path} failed with status ${response.status}`);
-    return (await response.json()) as T;
-  }
-
-  return {
-    health: () => get<Health>("/health"),
-  };
+/**
+ * A client for the Metaphor API. It checks its options at once and throws a `TypeError` for one
+ * it cannot use, without repeating the API key.
+ */
+export function createClient(options: ClientOptions): Client {
+  return makeClient(options, realWaits);
 }
