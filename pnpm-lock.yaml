@@ -306,6 +306,9 @@ importers:
 
   plugins/claude-code:
     devDependencies:
+      '@metaphoriclabs/contract':
+        specifier: workspace:*
+        version: link:../../contract
       '@metaphoriclabs/secrets':
         specifier: workspace:*
         version: link:../../secrets

@@ -11,6 +11,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./capture": "./src/capture.ts",
     "./openapi.yaml": "./openapi.yaml"
   },
   "files": [
@@ -24,11 +25,15 @@
         "types": "./dist/index.d.mts",
         "default": "./dist/index.mjs"
       },
+      "./capture": {
+        "types": "./dist/capture.d.mts",
+        "default": "./dist/capture.mjs"
+      },
       "./openapi.yaml": "./openapi.yaml"
     }
   },
   "scripts": {
-    "build": "tsdown src/index.ts --dts",
+    "build": "tsdown src/index.ts src/capture.ts --dts",
     "generate": "node scripts/generate.ts && biome format --write openapi.yaml",
     "typecheck": "tsc",
     "test": "vitest run"

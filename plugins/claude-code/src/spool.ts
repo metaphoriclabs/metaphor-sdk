@@ -31,6 +31,7 @@ import {
   writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { CAPTURE_COUNTS } from "@metaphoriclabs/contract/capture";
 import { isTurnKey, type Role, type TurnKey } from "./keys.ts";
 
 export const SPOOL_DIR = "spool";
@@ -46,18 +47,9 @@ const STALE_TEMP_MS = 60 * 1000;
 /** counts.log stops growing here; counts past it are lost, never the turns. */
 const MAX_COUNTS_BYTES = 1024 * 1024;
 
-/** The counts the server reads (apps/api/src/mcp-capture.ts), and the plugin's own. */
-export const SENT_COUNTS = [
-  "skipped_headless",
-  "skipped_subagent",
-  "skipped_denied",
-  "skipped_paused",
-  "skipped_secret",
-  "truncated",
-  "retries",
-] as const;
+/** The counts the server reads (@metaphoriclabs/contract/capture), and the plugin's own. */
+export const SENT_COUNTS = CAPTURE_COUNTS;
 export const LOCAL_COUNTS = [
-  "spool_dropped",
   "skipped_no_turn",
   "skipped_injected",
   "hook_errors",

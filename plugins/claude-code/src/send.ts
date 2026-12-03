@@ -19,6 +19,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { type CaptureClient, MAX_CAPTURE_COUNT } from "@metaphoriclabs/contract/capture";
 import { MAX_TURN_TEXT } from "./clean.ts";
 import { type Fetch, fieldOf, request, safeUrl } from "./http.ts";
 import { isTurnKey, type Role, type TurnKey } from "./keys.ts";
@@ -34,12 +35,15 @@ import {
 } from "./spool.ts";
 import { PLUGIN_VERSION } from "./version.ts";
 
+/** The client this plugin names in each capture, from the list the server takes. */
+const CLIENT = "claude-code" satisfies CaptureClient;
+
 /** The most turns and bytes one request may carry (apps/api/src/mcp-capture.ts). */
 export const MAX_BATCH_TURNS = 20;
 export const MAX_BATCH_BYTES = 256 * 1024;
 
 export interface CaptureBody {
-  readonly client: "claude-code";
+  readonly client: CaptureClient;
   readonly plugin_version: string;
   readonly turns: readonly { readonly key: TurnKey; readonly role: Role; readonly text: string }[];
   readonly counts?: Partial<Record<(typeof SENT_COUNTS)[number], number>>;
@@ -65,7 +69,10 @@ export interface Sender {
   send(body: CaptureBody): Promise<SendAnswer>;
 }
 
-/** The request body for `turns`, with the counts the server reads. */
+/**
+ * The request body for `turns`, with the counts the server reads. A count is sent as at most
+ * MAX_CAPTURE_COUNT, which the server takes; the rest of it is lost once the server answers.
+ */
 export function bodyOf(
   turns: readonly SpooledTurn[],
   counts: Partial<Record<string, number>>,
@@ -73,10 +80,10 @@ export function bodyOf(
   const sent: Partial<Record<(typeof SENT_COUNTS)[number], number>> = {};
   for (const name of SENT_COUNTS) {
     const value = counts[name];
-    if (value !== undefined && value > 0) sent[name] = value;
+    if (value !== undefined && value > 0) sent[name] = Math.min(value, MAX_CAPTURE_COUNT);
   }
   return {
-    client: "claude-code",
+    client: CLIENT,
     plugin_version: PLUGIN_VERSION,
     turns: turns.map(({ key, role, text }) => ({ key, role, text })),
     ...(Object.keys(sent).length > 0 ? { counts: sent } : {}),

@@ -13,12 +13,25 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  CAPTURE_COUNTS,
+  captureClientOf,
+  captureCountsOf,
+  captureVersionOf,
+  MAX_CAPTURE_COUNT,
+} from "@metaphoriclabs/contract/capture";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { connectCapture, disconnectCapture } from "../src/account.ts";
 import { CAPTURE_NAMESPACE, isTurnKey, type TurnKey, uuidV5 } from "../src/keys.ts";
 import { signIn } from "../src/oauth.ts";
 import { readConfig, signedIn as signedInMarker } from "../src/policy.ts";
-import { MAX_BATCH_TURNS, MAX_RETRY_AFTER_MS, retryAfterOf, startSend } from "../src/send.ts";
+import {
+  bodyOf,
+  MAX_BATCH_TURNS,
+  MAX_RETRY_AFTER_MS,
+  retryAfterOf,
+  startSend,
+} from "../src/send.ts";
 import {
   BASE_BACKOFF_MS,
   backoffMs,
@@ -30,8 +43,9 @@ import {
   runSender,
   takeLock,
 } from "../src/sender.ts";
-import { spool, spooled, takeCounts } from "../src/spool.ts";
+import { SENT_COUNTS, spool, spooled, takeCounts } from "../src/spool.ts";
 import { type Backend, GRANT_FILE, type Grant, GrantStore } from "../src/token-store.ts";
+import { PLUGIN_VERSION } from "../src/version.ts";
 import { browser, capture403, type FakeServer, fakeServer } from "./fake-server.ts";
 
 let root: string;
@@ -385,6 +399,24 @@ describe("the sender", () => {
     expect(await run()).toBe("sent");
     expect(slept).toEqual([60_000]);
     expect(server.kept.size).toBe(1);
+  });
+
+  it("drops a batch the server says is too large, counts it, and doesn't send it again", async () => {
+    config({ on: true });
+    await signedIn();
+    spoolTurns(2);
+    server.captureScript.push(() =>
+      Response.json({ error: { code: "too-large" } }, { status: 413 }),
+    );
+
+    expect(await run()).toBe("sent");
+    expect(captureRequests()).toBe(1);
+    expect(slept).toEqual([]);
+    expect(spooled(dataDir)).toHaveLength(0);
+    expect(server.kept.size).toBe(0);
+    const counts = takeCounts(dataDir);
+    expect(counts.spool_dropped).toBe(2);
+    expect(counts.retries).toBeUndefined();
   });
 
   it("leaves a wait longer than the run for the next sender, which makes no request", async () => {
@@ -782,5 +814,32 @@ describe("connecting and disconnecting", () => {
     };
     expect(await disconnectCapture(dataDir, { store, now, fetch: offline })).toBe(false);
     expect(await store.read(clock)).toBeUndefined();
+  });
+});
+
+describe("a capture's body", () => {
+  const turn = { key: key(0), role: "user", text: "words", at: 0 } as const;
+
+  it("names a client and version the server writes as they are", () => {
+    const body = bodyOf([turn], {});
+    expect(captureClientOf(body.client)).toBe(body.client);
+    expect(captureVersionOf(body.plugin_version)).toBe(PLUGIN_VERSION);
+  });
+
+  it("sends every count the server reads, spool_dropped too, and no other", () => {
+    expect([...SENT_COUNTS]).toEqual([...CAPTURE_COUNTS]);
+    const counts = Object.fromEntries(
+      [...CAPTURE_COUNTS, "skipped_no_turn", "hook_errors"].map((name, at) => [name, at + 1]),
+    );
+    const body = bodyOf([turn], counts);
+    expect(Object.keys(body.counts ?? {})).toEqual([...CAPTURE_COUNTS]);
+    expect(body.counts?.spool_dropped).toBe(7);
+    expect(bodyOf([turn], { skipped_no_turn: 3 }).counts).toBeUndefined();
+  });
+
+  it("sends a count past the most the server takes as that most", () => {
+    const body = bodyOf([turn], { retries: MAX_CAPTURE_COUNT + 5, truncated: 2 });
+    expect(body.counts).toEqual({ truncated: 2, retries: MAX_CAPTURE_COUNT });
+    expect(captureCountsOf(body.counts).retries).toBe(MAX_CAPTURE_COUNT);
   });
 });

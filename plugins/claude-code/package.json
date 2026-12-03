@@ -16,6 +16,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@metaphoriclabs/contract": "workspace:*",
     "@metaphoriclabs/secrets": "workspace:*",
     "@types/node": "catalog:",
     "tsdown": "catalog:",
