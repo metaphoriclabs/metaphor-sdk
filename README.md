@@ -15,6 +15,7 @@ This repository is a read-only copy of the `open/` directory in Metaphor's main 
 | `ai-sdk/`              | `@metaphoriclabs/ai-sdk`     | Vercel AI SDK middleware                                            |
 | `connectors/`          | `@metaphoriclabs/connectors` | Slack, GitHub, Gmail, Google Calendar, Docs and Directory, meetings |
 | `brand/`               | `@metaphoriclabs/brand`      | Design tokens                                                       |
+| `secrets/`             | `@metaphoriclabs/secrets`    | The rules that mask credentials before text is stored or sent       |
 | `bench/`               | `@metaphoriclabs/bench`      | The published benchmark and its runner                              |
 | `plugins/claude-code/` |                              | Claude Code plugin                                                  |
 | `examples/`            |                              | Runnable examples                                                   |
