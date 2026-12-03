@@ -41,6 +41,7 @@ import {
   MAX_REQUESTS_PER_RUN,
   readState,
   runSender,
+  SERVER_OFF_FILE,
   takeLock,
 } from "../src/sender.ts";
 import { SENT_COUNTS, spool, spooled, takeCounts } from "../src/spool.ts";
@@ -204,12 +205,13 @@ describe("the sender", () => {
 
     expect(await run()).toBe("capture-off");
     expect(spooled(dataDir)).toHaveLength(0);
-    expect(await store.read(clock)).toBeUndefined();
-    expect(existsSync(join(dataDir, GRANT_FILE))).toBe(false);
     expect(captureRequests()).toBe(1);
-    // The controls say off and no one is signed in, so the hooks spool nothing more.
+    // The controls say off, so the hooks spool nothing more, and the marker says why.
     expect(readConfig(dataDir).on).toBe(false);
-    expect(signedInMarker(dataDir)).toBe(false);
+    expect(existsSync(join(dataDir, SERVER_OFF_FILE))).toBe(true);
+    // The grant stays: it can still forget what was kept before the off.
+    expect(await store.read(clock)).toBeDefined();
+    expect(signedInMarker(dataDir)).toBe(true);
   });
 
   it("refreshes once on 401 and sends again", async () => {
@@ -449,7 +451,7 @@ describe("the sender", () => {
     expect(takeCounts(dataDir).send_conflicts).toBe(1);
   });
 
-  it("makes no request when capture is off, and deletes the spool and the grant", async () => {
+  it("makes no request when capture is off, and deletes the spool but keeps the grant", async () => {
     config({ on: true });
     await signedIn();
     spoolTurns(2);
@@ -463,7 +465,8 @@ describe("the sender", () => {
     expect(await run(counting)).toBe("off");
     expect(calls).toBe(0);
     expect(spooled(dataDir)).toHaveLength(0);
-    expect(await store.read(clock)).toBeUndefined();
+    // Only the person's off (disconnectCapture) deletes the grant: it may still forget.
+    expect(await store.read(clock)).toBeDefined();
   });
 
   it("makes no request while paused, and keeps the spool", async () => {

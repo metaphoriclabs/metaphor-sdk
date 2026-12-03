@@ -268,6 +268,25 @@ export function unspoolSent(dataDir: string, turns: Iterable<SpooledTurn>): void
 }
 
 /**
+ * Removes the turns spooled under `keys`, whatever they hold, and returns how many there were.
+ * A forget-session runs this, under the sender lock, so no send has them out.
+ */
+export function dropKeys(dataDir: string, keys: Iterable<TurnKey>): number {
+  const dir = spoolDir(dataDir);
+  let dropped = 0;
+  for (const key of keys) {
+    if (!isTurnKey(key)) continue;
+    try {
+      unlinkSync(join(dir, `${key}.json`));
+      dropped += 1;
+    } catch {
+      // Sent already, or never spooled.
+    }
+  }
+  return dropped;
+}
+
+/**
  * Moves the counts so far aside for one send, and returns them with any left from sends that
  * were never answered. New counts go to a fresh counts.log meanwhile.
  */

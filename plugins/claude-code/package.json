@@ -11,7 +11,7 @@
   },
   "type": "module",
   "scripts": {
-    "build": "tsdown src/hook.ts src/send-main.ts --format esm --platform node --out-dir dist",
+    "build": "tsdown src/hook.ts src/send-main.ts src/command-main.ts --format esm --platform node --out-dir dist",
     "typecheck": "tsc",
     "test": "vitest run"
   },

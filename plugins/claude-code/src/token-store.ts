@@ -340,6 +340,11 @@ export class GrantStore {
     return this.#system ?? this.#file;
   }
 
+  /** Where a grant is kept on this machine. */
+  get kind(): Backend["kind"] {
+    return this.#place.kind;
+  }
+
   /**
    * The grant kept, or undefined when there surely is none or it is past its 90 days. Throws
    * GrantUnreadableError when it can't be read just now, such as from a locked keychain: the

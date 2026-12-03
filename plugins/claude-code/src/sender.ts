@@ -4,17 +4,20 @@
 // - One at a time, under a lock file in the data directory (see takeLock). The token is
 //   refreshed only while the lock is held, since two refreshes of one refresh token make the
 //   server revoke the whole grant.
-// - No request unless capture is on, not paused, and signed in. Capture off deletes the spool
-//   and the grant, with no request at all.
+// - No request unless capture is on, not paused, and signed in. Capture off deletes the spool,
+//   with no request at all. The grant stays: only the person's off command revokes it, and it
+//   can still forget turns kept before (forget.ts).
 // - A network failure, a 408, a 5xx or an answer that covers none of the turns sent waits with
 //   exponential backoff and full jitter, capped at MAX_BACKOFF_MS. A 429 or 503 with Retry-After
 //   waits as long as it says, up to an hour. The wait is kept in `send-state.json`, so a sender
 //   started before it is over exits without a request. A wait that fits in what is left of
 //   MAX_RUN_MS is slept in this run. No run makes more than MAX_REQUESTS_PER_RUN requests.
 // - 401 refreshes the token once and sends again. A second 401 stops the run.
-// - 403 `capture-off`, or a refresh token the server no longer takes, turns capture off: the
-//   controls say off and the spool and grant are deleted. No token, no capture: turns spooled
-//   while signed out would go to whoever signs in next.
+// - 403 `capture-off` turns capture off: the controls say off, the spool is deleted, and a
+//   marker says the server turned it off (SERVER_OFF_FILE). The grant stays, so the person can
+//   still forget the session's turns; the server lets a capture-off grant forget and nothing else.
+// - A refresh token the server no longer takes turns capture off and deletes the grant. No
+//   token, no capture: turns spooled while signed out would go to whoever signs in next.
 // - A grant that is kept but can't be read just now (a locked keychain) backs off and changes
 //   nothing: only a place that surely holds no grant means signed out.
 //
@@ -37,6 +40,7 @@ import {
 import { join } from "node:path";
 import { turnOff } from "./capture.ts";
 import type { Fetch } from "./http.ts";
+import { pruneLedgers } from "./ledger.ts";
 import { originOf, PRODUCTION_ORIGIN, refresh } from "./oauth.ts";
 import { type CaptureConfig, readConfig } from "./policy.ts";
 import { flush, httpSender, type SendAnswer } from "./send.ts";
@@ -50,6 +54,8 @@ import {
 
 export const LOCK_FILE = "send.lock";
 export const STATE_FILE = "send-state.json";
+/** Present once the server answered capture-off: the person's setting or the owner's off. */
+export const SERVER_OFF_FILE = "server-off";
 
 /** The longest one sender runs. Turns left over go with the next. */
 export const MAX_RUN_MS = 2 * 60 * 1000;
@@ -298,15 +304,22 @@ function paused(config: CaptureConfig, now: number): boolean {
   return config.pausedUntil !== undefined && config.pausedUntil > now;
 }
 
-/** Capture off: the controls say off, and the spool, backoff and grant are deleted. */
+/** Signed out: the controls say off, and the spool, backoff and grant are deleted. */
 async function captureOff(dataDir: string, store: GrantStore): Promise<void> {
   turnOff(dataDir);
   rmSync(join(dataDir, STATE_FILE), { force: true });
   await store.remove();
 }
 
+/** The server said off: the controls say off and the spool and backoff go. The grant stays. */
+function serverOff(dataDir: string): void {
+  turnOff(dataDir);
+  rmSync(join(dataDir, STATE_FILE), { force: true });
+  writeAtomic(join(dataDir, SERVER_OFF_FILE), "");
+}
+
 /** The kept grant, or `unreadable` when where it is kept can't be read just now. */
-async function readGrant(
+export async function readGrant(
   store: GrantStore,
   now: number,
 ): Promise<Grant | undefined | "unreadable"> {
@@ -324,7 +337,7 @@ async function readGrant(
  * The server rotates refresh tokens, so the new grant is kept the moment it comes back, before
  * it is used and whether or not this run goes on.
  */
-async function renew(
+export async function renew(
   fetchFn: Fetch,
   store: GrantStore,
   grant: Grant,
@@ -366,10 +379,10 @@ export async function runSender(options: RunOptions): Promise<RunOutcome> {
   const fetchFn = options.fetch ?? fetch;
   const origin = originOf(options.origin ?? PRODUCTION_ORIGIN).origin;
 
+  pruneLedgers(dataDir, now());
   if (!readConfig(dataDir).on) {
-    // Off removes what is held, with no request. The off command revokes the grant.
+    // Off removes what is spooled, with no request. The off command revokes the grant.
     deleteSpool(dataDir);
-    await store.remove();
     return "off";
   }
 
@@ -410,7 +423,6 @@ export async function runSender(options: RunOptions): Promise<RunOutcome> {
       const config = readConfig(dataDir);
       if (!config.on) {
         deleteSpool(dataDir);
-        await store.remove();
         return "off";
       }
       if (paused(config, now())) return "paused";
@@ -468,7 +480,7 @@ export async function runSender(options: RunOptions): Promise<RunOutcome> {
           fresh = false;
           continue;
         case "capture-off":
-          await captureOff(dataDir, store);
+          serverOff(dataDir);
           log("sender.capture_off", { sent });
           return "capture-off";
         case "unauthorized": {

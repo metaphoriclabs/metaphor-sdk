@@ -6,12 +6,14 @@
 // - SessionEnd: start a send.
 //
 // Capture off, or no one signed in, means nothing is written at all, not even a count, and any
-// spool left from when it was on is deleted.
+// spool left from when it was on is deleted. The session ledger (ledger.ts) stays, so the
+// person can still forget a session's turns; only their own off deletes it.
 
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { clean } from "./clean.ts";
 import { turnKey } from "./keys.ts";
+import { record } from "./ledger.ts";
 import type { HookInput } from "./payload.ts";
 import { CONFIG_FILE, decide, readConfig, type Skip, signedIn } from "./policy.ts";
 import { startSend } from "./send.ts";
@@ -73,12 +75,10 @@ export function handle(input: HookInput, context: Context): void {
       if (cleaned.kind === "injected") count(dataDir, "skipped_injected");
       if (cleaned.kind !== "keep") return;
       if (cleaned.truncated) count(dataDir, "truncated");
-      spool(dataDir, {
-        key: turnKey(input.session, input.turn, role),
-        role,
-        text: cleaned.text,
-        at: context.now,
-      });
+      const key = turnKey(input.session, input.turn, role);
+      spool(dataDir, { key, role, text: cleaned.text, at: context.now });
+      // After the spool, so a key is in the ledger only once its turn could be sent.
+      record(dataDir, input.session, key);
       if (input.kind === "reply") startSend(dataDir);
       return;
     }
@@ -87,7 +87,8 @@ export function handle(input: HookInput, context: Context): void {
 
 /**
  * Turns capture off: the controls say off and the spool and counts are gone. The off command
- * calls disconnectCapture (account.ts), which also revokes the grant and deletes it.
+ * calls disconnectCapture (account.ts), which also revokes the grant and deletes it and the
+ * session ledger.
  */
 export function turnOff(dataDir: string): void {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });

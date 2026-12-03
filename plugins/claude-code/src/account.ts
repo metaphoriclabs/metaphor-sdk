@@ -5,8 +5,9 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { turnOff } from "./capture.ts";
 import { CaptureError, type Fetch } from "./http.ts";
+import { deleteLedgers } from "./ledger.ts";
 import { revoke, type SignInOptions, signIn } from "./oauth.ts";
-import { STATE_FILE } from "./sender.ts";
+import { SERVER_OFF_FILE, STATE_FILE } from "./sender.ts";
 import {
   type Backend,
   type Grant,
@@ -51,27 +52,33 @@ export async function connectCapture(
 }
 
 /**
- * Turns capture off: the controls say off, the spool, counts and backoff are deleted, every
- * grant found is revoked on the server when it can be reached, and deleted here whether or not.
- * Returns true only when there was a grant and the server confirmed revoking every one found,
- * with nowhere left unread.
+ * Turns capture off: the controls say off, every grant found is revoked on the server when it
+ * can be reached and deleted here whether or not, then the spool, counts, backoff, session
+ * ledgers and the server's off are deleted. The grant goes first, so a file that can't be
+ * deleted never leaves it behind. Returns true only when there was a grant and the server
+ * confirmed revoking every one found, with nowhere left unread.
  */
 export async function disconnectCapture(
   dataDir: string,
   options: { store?: GrantStore; fetch?: Fetch; now?: () => number } = {},
 ): Promise<boolean> {
   turnOff(dataDir);
-  rmSync(join(dataDir, STATE_FILE), { force: true });
   const store = options.store ?? new GrantStore(dataDir);
   let confirmed = false;
   try {
-    const all = await store.readAll((options.now ?? Date.now)());
-    confirmed = !all.unreadable && all.grants.length > 0;
-    for (const grant of all.grants) {
-      if (!(await revoke(options.fetch ?? fetch, grant))) confirmed = false;
+    try {
+      const all = await store.readAll((options.now ?? Date.now)());
+      confirmed = !all.unreadable && all.grants.length > 0;
+      for (const grant of all.grants) {
+        if (!(await revoke(options.fetch ?? fetch, grant))) confirmed = false;
+      }
+    } finally {
+      await store.remove();
     }
   } finally {
-    await store.remove();
+    rmSync(join(dataDir, STATE_FILE), { force: true });
+    rmSync(join(dataDir, SERVER_OFF_FILE), { force: true });
+    deleteLedgers(dataDir);
   }
   return confirmed;
 }

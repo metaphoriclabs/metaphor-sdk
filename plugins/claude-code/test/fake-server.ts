@@ -1,5 +1,6 @@
 // A stand-in for the MCP host, on 127.0.0.1: the OAuth server's metadata, register, authorize,
-// token and revoke, and POST /capture, shaped as apps/mcp, apps/api and packages/auth answer.
+// token and revoke, POST /capture and POST /capture/forget, shaped as apps/mcp, apps/api and
+// packages/auth answer.
 // It keeps each turn once by key, as the server does, so a test can count what it was sent.
 // Every token it issues is made from parts and random bytes at run time.
 
@@ -30,6 +31,10 @@ export interface FakeServer {
   readonly issued: Issued[];
   /** What /capture answers next, before anything else, while it has entries. */
   readonly captureScript: ((request: IncomingMessage) => Response | undefined)[];
+  /** The keys of each forget the server took, one list a request. */
+  readonly forgets: string[][];
+  /** What /capture/forget answers next, before anything else, while it has entries. */
+  readonly forgetScript: ((request: IncomingMessage) => Response | undefined)[];
   /** The scope the consent page grants: what was asked unless set. */
   grantScope: string | undefined;
   /** Whether the refresh endpoint refuses every refresh token. */
@@ -69,6 +74,8 @@ export async function fakeServer(): Promise<FakeServer> {
     requests: [],
     issued: [],
     captureScript: [],
+    forgets: [],
+    forgetScript: [],
     grantScope: undefined,
     refuseRefresh: false,
     revoked: [],
@@ -184,6 +191,24 @@ export async function fakeServer(): Promise<FakeServer> {
       refreshTokens.delete(revoked);
       response.writeHead(200);
       return response.end();
+    }
+    if (url.pathname === "/capture/forget") {
+      const scripted = state.forgetScript.shift()?.(request);
+      if (scripted !== undefined) {
+        response.writeHead(scripted.status, Object.fromEntries(scripted.headers));
+        return response.end(await scripted.text());
+      }
+      const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1];
+      if (bearer === undefined || !access.has(bearer)) {
+        return send(response, 401, { error: { code: "unauthenticated", message: "Sign in" } });
+      }
+      const { keys } = JSON.parse(body) as { keys: string[] };
+      if (!Array.isArray(keys) || keys.length === 0 || keys.length > 50) {
+        return send(response, 400, { error: { code: "invalid-request" } });
+      }
+      state.forgets.push(keys);
+      for (const key of keys) state.kept.delete(key);
+      return send(response, 202, { id: randomBytes(8).toString("hex"), state: "pending" });
     }
     if (url.pathname === "/capture") {
       const scripted = state.captureScript.shift()?.(request);

@@ -65,6 +65,11 @@ function isSessionId(value: unknown): value is SessionId {
   return typeof value === "string" && ID.test(value);
 }
 
+/** `value` as a session ID, or undefined when it is not one. */
+export function sessionIdOf(value: unknown): SessionId | undefined {
+  return isSessionId(value) ? value : undefined;
+}
+
 function isPromptId(value: unknown): value is PromptId {
   return typeof value === "string" && ID.test(value);
 }
