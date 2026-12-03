@@ -11,13 +11,13 @@ This repository is a read-only copy of the `open/` directory in Metaphor's main 
 | `contract/`            | `@metaphoriclabs/contract`   | Zod schemas and the OpenAPI document for the public API             |
 | `sdk-ts/`              | `@metaphoriclabs/sdk`        | TypeScript client                                                   |
 | `sdk-py/`              | `metaphor-sdk` on PyPI       | Python client                                                       |
-| `mcp/`                 | `@metaphoriclabs/mcp`        | MCP tool definitions and a local stdio server                       |
+| `mcp/`                 | `@metaphoriclabs/mcp`        | MCP tool definitions and the rules agents follow                    |
 | `ai-sdk/`              | `@metaphoriclabs/ai-sdk`     | Vercel AI SDK middleware                                            |
 | `connectors/`          | `@metaphoriclabs/connectors` | Slack, GitHub, Gmail, Google Calendar, Docs and Directory, meetings |
 | `brand/`               | `@metaphoriclabs/brand`      | Design tokens                                                       |
 | `secrets/`             | `@metaphoriclabs/secrets`    | The rules that mask credentials before text is stored or sent       |
 | `bench/`               | `@metaphoriclabs/bench`      | The published benchmark and its runner                              |
-| `plugins/claude-code/` |                              | Claude Code plugin                                                  |
+| `plugins/claude-code/` |                              | Claude Code plugin: the remote MCP server and automatic capture     |
 | `examples/`            |                              | Runnable examples                                                   |
 
 ## Development

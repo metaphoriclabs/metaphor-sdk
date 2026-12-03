@@ -1,7 +1,7 @@
 {
   "name": "@metaphoriclabs/mcp",
   "version": "0.0.0",
-  "description": "Metaphor MCP tool definitions and a local stdio server.",
+  "description": "Metaphor's MCP tool definitions and the rules agents follow.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
