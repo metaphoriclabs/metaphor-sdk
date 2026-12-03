@@ -35,7 +35,7 @@
 // git fails or is slow, the turn is skipped.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { SessionId } from "./payload.ts";
 
@@ -121,6 +121,21 @@ export function readConfig(dataDir: string): CaptureConfig {
     return OFF;
   }
   return configOf(text);
+}
+
+/**
+ * Present while a capture grant is kept. The grant store writes and deletes it with the grant,
+ * so a hook can tell whether anyone is signed in without opening the keychain.
+ */
+export const SIGNED_IN_FILE = "signed-in";
+
+/** Whether a capture grant is kept. With none, nothing is spooled: no token, no capture. */
+export function signedIn(dataDir: string): boolean {
+  try {
+    return lstatSync(join(dataDir, SIGNED_IN_FILE)).isFile();
+  } catch {
+    return false;
+  }
 }
 
 // --- Where a turn happens ------------------------------------------------------------------

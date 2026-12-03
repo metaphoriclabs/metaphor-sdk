@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { turnOff } from "../src/capture.ts";
 import { turnKey } from "../src/keys.ts";
 import { hookInputOf } from "../src/payload.ts";
+import { SIGNED_IN_FILE } from "../src/policy.ts";
 import { run } from "../src/run.ts";
 import {
   type CaptureBody,
@@ -56,10 +57,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Capture on and signed in: the controls say on, and the grant store's marker is there. */
 function turnOn(extra: Record<string, unknown> = {}): void {
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(join(dataDir, "capture.json"), JSON.stringify({ on: true, ...extra }));
+  writeFileSync(join(dataDir, SIGNED_IN_FILE), "");
 }
+
+/** What the data directory holds besides the signed-in marker, which the grant store owns. */
+const files = () => readdirSync(dataDir).filter((name) => name !== SIGNED_IN_FILE);
 
 const hook = (payload: object, withEnv: Record<string, string> = env) =>
   run(JSON.stringify(payload), withEnv);
@@ -109,7 +115,7 @@ describe("off by default", () => {
     turnOn();
     run(JSON.stringify(promptPayload("hello", { cwd: repo })), ATTENDED);
     hook(promptPayload("hello", { cwd: repo }), { ...env, CLAUDE_PLUGIN_DATA: "data" });
-    expect(readdirSync(dataDir)).toEqual(["capture.json"]);
+    expect(files()).toEqual(["capture.json"]);
   });
 });
 
@@ -212,6 +218,17 @@ describe("a captured turn", () => {
 });
 
 describe("turning capture off", () => {
+  it("spools nothing while signed out, even with the controls on", () => {
+    turnOn();
+    prompt("hello");
+    rmSync(join(dataDir, SIGNED_IN_FILE));
+    prompt("signed out");
+    reply("hi");
+    hook(subagentStopPayload());
+    expect(existsSync(join(dataDir, SPOOL_DIR))).toBe(false);
+    expect(existsSync(join(dataDir, COUNTS_FILE))).toBe(false);
+  });
+
   it("deletes the spool at the next hook when the controls say off", () => {
     turnOn();
     prompt("hello");
@@ -231,7 +248,7 @@ describe("turning capture off", () => {
     expect(existsSync(join(dataDir, SPOOL_DIR))).toBe(false);
     writeFileSync(join(dataDir, "capture.json"), JSON.stringify({ on: false }));
     prompt("after off");
-    expect(readdirSync(dataDir)).toEqual(["capture.json"]);
+    expect(files()).toEqual(["capture.json"]);
   });
 
   it("deletes the spool and counts, and keeps them off", () => {
@@ -239,9 +256,9 @@ describe("turning capture off", () => {
     prompt("hello");
     hook(subagentStopPayload());
     turnOff(dataDir);
-    expect(readdirSync(dataDir)).toEqual(["capture.json"]);
+    expect(files()).toEqual(["capture.json"]);
     prompt("after off");
-    expect(readdirSync(dataDir)).toEqual(["capture.json"]);
+    expect(files()).toEqual(["capture.json"]);
   });
 
   it("deletes the spool when the server answers capture-off", async () => {
@@ -250,7 +267,7 @@ describe("turning capture off", () => {
     hook(subagentStopPayload());
     const { sender } = recording(() => ({ kind: "capture-off" }));
     expect(await flush(dataDir, sender)).toBe("capture-off");
-    expect(readdirSync(dataDir)).toEqual(["capture.json"]);
+    expect(files()).toEqual(["capture.json"]);
   });
 });
 

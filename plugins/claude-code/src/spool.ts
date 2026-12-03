@@ -19,6 +19,7 @@ import {
   closeSync,
   constants,
   fstatSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -60,6 +61,7 @@ export const LOCAL_COUNTS = [
   "skipped_no_turn",
   "skipped_injected",
   "hook_errors",
+  "send_conflicts",
 ] as const;
 export type Count = (typeof SENT_COUNTS)[number] | (typeof LOCAL_COUNTS)[number];
 const ALL_COUNTS: readonly Count[] = [...SENT_COUNTS, ...LOCAL_COUNTS];
@@ -232,11 +234,44 @@ export function spooled(dataDir: string): SpooledTurn[] {
   return turns.sort((a, b) => a.at - b.at || order(a.role) - order(b.role));
 }
 
-/** Removes the turns under `keys` from the spool, once the server has answered for them. */
-export function unspool(dataDir: string, keys: Iterable<TurnKey>): void {
+/**
+ * Removes each of `turns` from the spool only if its file still holds that very turn. A turn
+ * spooled again under the same key while the batch was out (a reply that grew) is newer than
+ * what the server answered for, so it stays and goes with the next send. The file is moved
+ * aside before it is compared, so a turn spooled during the compare is never the one removed.
+ */
+export function unspoolSent(dataDir: string, turns: Iterable<SpooledTurn>): void {
   const dir = spoolDir(dataDir);
-  for (const key of keys) {
-    if (isTurnKey(key)) rmSync(join(dir, `${key}.json`), { force: true });
+  for (const turn of turns) {
+    if (!isTurnKey(turn.key)) continue;
+    const path = join(dir, `${turn.key}.json`);
+    const aside = join(dir, `.${randomBytes(8).toString("hex")}.sent.tmp`);
+    try {
+      renameSync(path, aside);
+    } catch {
+      continue;
+    }
+    let held: SpooledTurn | undefined;
+    try {
+      held = turnOf(readFileSync(aside, "utf8"));
+    } catch {
+      held = undefined;
+    }
+    const same =
+      held !== undefined &&
+      held.key === turn.key &&
+      held.role === turn.role &&
+      held.text === turn.text &&
+      held.at === turn.at;
+    if (!same) {
+      try {
+        // Never over a turn spooled since: that one is newer still.
+        linkSync(aside, path);
+      } catch {
+        // A newer one is in place.
+      }
+    }
+    rmSync(aside, { force: true });
   }
 }
 

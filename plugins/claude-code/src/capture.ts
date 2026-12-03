@@ -5,15 +5,15 @@
 // - SubagentStop: count the skip; a subagent's reply is never captured.
 // - SessionEnd: start a send.
 //
-// Capture off means nothing is written at all, not even a count, and any spool left from when
-// it was on is deleted.
+// Capture off, or no one signed in, means nothing is written at all, not even a count, and any
+// spool left from when it was on is deleted.
 
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { clean } from "./clean.ts";
 import { turnKey } from "./keys.ts";
 import type { HookInput } from "./payload.ts";
-import { CONFIG_FILE, decide, readConfig, type Skip } from "./policy.ts";
+import { CONFIG_FILE, decide, readConfig, type Skip, signedIn } from "./policy.ts";
 import { startSend } from "./send.ts";
 import { type Count, count, deleteSpool, spool, writeAtomic } from "./spool.ts";
 
@@ -43,7 +43,8 @@ export function handle(input: HookInput, context: Context): void {
   // Nowhere to read the controls from, so capture is off.
   if (dataDir === undefined) return;
   const config = readConfig(dataDir);
-  if (!config.on) {
+  // Signed out is off too: a turn spooled with no grant would go to whoever signs in next.
+  if (!config.on || !signedIn(dataDir)) {
     // Removes the spool and every count, including counts left with no spool beside them.
     if (existsSync(dataDir)) deleteSpool(dataDir);
     return;
@@ -85,8 +86,8 @@ export function handle(input: HookInput, context: Context): void {
 }
 
 /**
- * Turns capture off: the controls say off and the spool and counts are gone. Revoking the
- * grant and deleting the token are the sign-in's (slice 4).
+ * Turns capture off: the controls say off and the spool and counts are gone. The off command
+ * calls disconnectCapture (account.ts), which also revokes the grant and deletes it.
  */
 export function turnOff(dataDir: string): void {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
