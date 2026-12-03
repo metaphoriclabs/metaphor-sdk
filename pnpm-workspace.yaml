@@ -1,6 +1,7 @@
 # Generated from metaphor's pnpm-workspace.yaml by tooling/generate/sdk-snapshot.ts. Don't edit by hand.
 packages:
   - "*"
+  - plugins/*
 minimumReleaseAge: 4320
 catalog:
   "@hono/zod-openapi": 1.6.3
