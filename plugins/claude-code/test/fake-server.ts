@@ -239,7 +239,7 @@ export function browser(before?: (callback: URL) => Promise<void>) {
   };
 }
 
-/** The MCP Worker's 403 for a capture that is off (apps/mcp/src/index.ts, captureRefusedBy). */
+/** The MCP core's 403 for a capture that is off (apps/mcp-core/src/index.ts, captureRefusedBy). */
 export function capture403(): Response {
   return Response.json(
     { error: { code: "capture-off", message: "Capture is off for this person or their business" } },
