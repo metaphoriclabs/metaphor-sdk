@@ -26,6 +26,7 @@ import { z } from "zod";
 import {
   ABOUT_EXAMPLES,
   ABOUT_RULE,
+  CHECK_RULE,
   DONT_REMEMBER_RULE,
   FORGET_RULE,
   RECALL_RULE,
@@ -62,7 +63,7 @@ export const REMEMBER_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 
 const remember = {
   title: "Remember",
-  description: `Keep something to recall in later conversations. Answers with the memory's ID. ${REMEMBER_RULE} ${DONT_REMEMBER_RULE} ${STARTING_RULE}`,
+  description: `Keep something to recall in later conversations. Answers with the memory's ID. ${REMEMBER_RULE} ${CHECK_RULE} ${DONT_REMEMBER_RULE} ${STARTING_RULE}`,
   inputSchema: {
     content: WriteMemory.shape.content,
     idempotency_key: z
@@ -121,7 +122,7 @@ const SPACES = ["personal", "project"] as const;
 
 const boundRemember = {
   ...remember,
-  description: `Keep something to recall in later conversations, in the person's own space or in the project's. Answers with the memory's ID. ${REMEMBER_RULE} ${ABOUT_RULE} ${DONT_REMEMBER_RULE} ${STARTING_RULE}`,
+  description: `Keep something to recall in later conversations, in the person's own space or in the project's. Answers with the memory's ID. ${REMEMBER_RULE} ${ABOUT_RULE} ${CHECK_RULE} ${DONT_REMEMBER_RULE} ${STARTING_RULE}`,
   inputSchema: {
     ...remember.inputSchema,
     about: z

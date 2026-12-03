@@ -5,13 +5,38 @@
 //
 // This file imports nothing, so the console's browser bundle takes these strings alone.
 
-/** When to recall. */
+/**
+ * What Metaphor is to the agent, and how it sits beside another memory the agent keeps, such as
+ * a project log or its own memory (stage-6-launch D40). The other one goes on holding what it
+ * holds; Metaphor holds the person's facts and decisions. It is the instructions' and the
+ * prompt's, not a tool's: each tool's own rules already say what it holds.
+ */
+export const MEMORY_RULE =
+  "You have Metaphor as memory. If you also keep another memory or record, such as a project log, notes or your own memory, keep using it for what it holds, and use Metaphor for facts about me, my people, my team, my company and my projects, and the decisions we make. If you have none, Metaphor is your memory: follow these rules for everything worth keeping.";
+
+/**
+ * The line the setup prompt adds beside another memory's instructions (apps/console, Step 4),
+ * so the agent keeps both: the other memory for what it holds, Metaphor for the person's facts
+ * and decisions. It is MEMORY_RULE in one line that fits beside someone else's rules.
+ */
+export const POINTER_LINE =
+  "Metaphor also holds facts about me, my people, my team, my company and my projects, and the decisions we make: follow the Metaphor rules for them.";
+
+/** When to recall: only when the answer could depend on what was said before (D40). */
 export const RECALL_RULE =
-  "Recall at the start of a task, and before answering anything about me, my people, my preferences or my work, or anything an earlier decision could change.";
+  "Recall when the answer could depend on something said before: about me, my people, my preferences, my team, my company, my projects, or a decision. Skip it when the task stands on its own.";
 
 /** When to remember, and how to write a memory. */
 export const REMEMBER_RULE =
-  'Remember when I say to, or when we settle something: a decision and why, a preference, a fact about me, my people or my work. One fact per call, in plain words that stand alone: name the person or thing, never "he" or "it".';
+  'Remember when I say to, or as soon as we settle something, not at the end: a decision and why, a preference, a fact about me, my people, my team, my company or my projects. One fact per call, in plain words that stand alone: name the person or thing, never "he" or "it".';
+
+/**
+ * The check before the final answer, for what was settled and not yet remembered (D40). Where
+ * automatic capture runs it still holds, since an explicit memory outranks a captured one
+ * (docs/auto-capture-design.md, section 4).
+ */
+export const CHECK_RULE =
+  "Before your final answer, check whether we settled anything you haven't remembered yet, and remember it first.";
 
 /** What never to remember. */
 export const DONT_REMEMBER_RULE =
@@ -49,8 +74,10 @@ export const ABOUT_EXAMPLES = [
 
 /** Every rule, in the order the person reads them. */
 export const RULES = [
+  MEMORY_RULE,
   RECALL_RULE,
   REMEMBER_RULE,
+  CHECK_RULE,
   DONT_REMEMBER_RULE,
   FORGET_RULE,
   STARTING_RULE,
@@ -64,9 +91,11 @@ export const RULE_LIST = RULES.map((rule) => `- ${rule}`).join("\n");
  * (ABOUT_RULE). RULES stays as it is for the clients bound to none.
  */
 export const BOUND_RULES = [
+  MEMORY_RULE,
   RECALL_RULE,
   REMEMBER_RULE,
   ABOUT_RULE,
+  CHECK_RULE,
   DONT_REMEMBER_RULE,
   FORGET_RULE,
   STARTING_RULE,

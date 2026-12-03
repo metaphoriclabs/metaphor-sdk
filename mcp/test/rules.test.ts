@@ -9,8 +9,10 @@ import {
   ABOUT_RULE,
   BOUND_RULE_LIST,
   BOUND_RULES,
+  CHECK_RULE,
   DONT_REMEMBER_RULE,
   FORGET_RULE,
+  MEMORY_RULE,
   RECALL_RULE,
   REMEMBER_RULE,
   RULE_LIST,
@@ -21,12 +23,34 @@ import {
 describe("the rules", () => {
   it("are the words the operator approved, in order", () => {
     expect(RULES).toEqual([
-      "Recall at the start of a task, and before answering anything about me, my people, my preferences or my work, or anything an earlier decision could change.",
-      'Remember when I say to, or when we settle something: a decision and why, a preference, a fact about me, my people or my work. One fact per call, in plain words that stand alone: name the person or thing, never "he" or "it".',
+      "You have Metaphor as memory. If you also keep another memory or record, such as a project log, notes or your own memory, keep using it for what it holds, and use Metaphor for facts about me, my people, my team, my company and my projects, and the decisions we make. If you have none, Metaphor is your memory: follow these rules for everything worth keeping.",
+      "Recall when the answer could depend on something said before: about me, my people, my preferences, my team, my company, my projects, or a decision. Skip it when the task stands on its own.",
+      'Remember when I say to, or as soon as we settle something, not at the end: a decision and why, a preference, a fact about me, my people, my team, my company or my projects. One fact per call, in plain words that stand alone: name the person or thing, never "he" or "it".',
+      "Before your final answer, check whether we settled anything you haven't remembered yet, and remember it first.",
       "Don't remember questions, small talk, guesses, what recall just gave you, or any secret, key or password.",
       "Forget only when I ask, and tell me what you forgot. When a memory is wrong, remember the right one and tell me which memory looks wrong.",
       "If a call says the space is starting, wait the time it gives and try once more.",
     ]);
+  });
+
+  // D40: an agent that keeps another memory or record (a project log, notes, its own memory)
+  // goes on using it, and Metaphor holds the person's facts and decisions beside it.
+  it("say Metaphor is the agent's memory first, and how it sits beside another one", () => {
+    expect(RULES[0]).toBe(MEMORY_RULE);
+    expect(MEMORY_RULE).toMatch(/^You have Metaphor as memory\. /);
+    expect(MEMORY_RULE).toContain("keep using it for what it holds");
+    expect(MEMORY_RULE).toContain("If you have none, Metaphor is your memory");
+  });
+
+  // D40: recalling on every session adds calls that find nothing the task needs.
+  it("recall only when the answer could depend on something said before", () => {
+    expect(RECALL_RULE).not.toContain("start of a task");
+    expect(RECALL_RULE).toContain("Skip it when the task stands on its own.");
+  });
+
+  it("remember a settled fact at once, and check once more before the final answer", () => {
+    expect(REMEMBER_RULE).toContain("as soon as we settle something, not at the end");
+    expect(RULES.indexOf(CHECK_RULE)).toBe(RULES.indexOf(REMEMBER_RULE) + 1);
   });
 
   it("read as a Markdown list, one line a rule", () => {
@@ -36,10 +60,18 @@ describe("the rules", () => {
 
 describe("each tool's description", () => {
   const own = {
-    remember: [REMEMBER_RULE, DONT_REMEMBER_RULE, STARTING_RULE],
+    remember: [REMEMBER_RULE, CHECK_RULE, DONT_REMEMBER_RULE, STARTING_RULE],
     recall: [RECALL_RULE, STARTING_RULE],
     forget: [FORGET_RULE, STARTING_RULE],
   } as const;
+
+  // The rule on another memory is the server's instructions' and the prompt's, not a tool's:
+  // it says what Metaphor is for, and each tool's own rules already name what it holds.
+  it("leaves the rule on another memory to the instructions", () => {
+    for (const tool of [...Object.values(TOOLS), ...Object.values(BOUND_TOOLS)]) {
+      expect(tool.description).not.toContain(MEMORY_RULE);
+    }
+  });
 
   it("ends with its own rules, and the rule on a space that is starting", () => {
     for (const [name, rules] of Object.entries(own)) {
@@ -71,9 +103,11 @@ describe("each tool's description", () => {
 describe("the rule for a client bound to a project", () => {
   it("adds which space a memory goes in after the rule to remember, and changes no other", () => {
     expect(BOUND_RULES).toEqual([
+      MEMORY_RULE,
       RECALL_RULE,
       REMEMBER_RULE,
       ABOUT_RULE,
+      CHECK_RULE,
       DONT_REMEMBER_RULE,
       FORGET_RULE,
       STARTING_RULE,
@@ -110,7 +144,7 @@ describe("the rule for a client bound to a project", () => {
   it("is carried by the bound remember alone, before the rule on what not to remember", () => {
     expect(
       BOUND_TOOLS.remember.description.endsWith(
-        [REMEMBER_RULE, ABOUT_RULE, DONT_REMEMBER_RULE, STARTING_RULE].join(" "),
+        [REMEMBER_RULE, ABOUT_RULE, CHECK_RULE, DONT_REMEMBER_RULE, STARTING_RULE].join(" "),
       ),
     ).toBe(true);
     for (const tool of [BOUND_TOOLS.recall, BOUND_TOOLS.forget, ...Object.values(TOOLS)]) {

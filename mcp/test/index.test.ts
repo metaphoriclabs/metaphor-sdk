@@ -191,7 +191,12 @@ describe("BOUND_TOOLS", () => {
   it("leave TOOLS as they were, so a client bound to no project sees no change", () => {
     expect(Object.keys(TOOLS.remember.inputSchema)).toEqual(["content", "idempotency_key"]);
     expect(Object.keys(TOOLS.forget.inputSchema)).toEqual(["memory_ids"]);
-    for (const tool of Object.values(TOOLS)) expect(tool.description).not.toContain("project");
+    // "My projects" is what a memory may be about (D40); a project's space is a bound client's.
+    for (const tool of Object.values(TOOLS)) {
+      expect(tool.description).not.toMatch(
+        /"project"|the project's|project's space|in the project/,
+      );
+    }
   });
 
   it("ask what each memory is about, and take only the two spaces", () => {
