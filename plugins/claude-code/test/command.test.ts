@@ -262,6 +262,34 @@ describe("forget-session", () => {
     expect([...server.kept.keys()].sort()).toEqual(keysOf(TWO, 1).sort());
   });
 
+  it("says which turns were taken back before they were saved, and clears them all", async () => {
+    await allowed();
+    for (let n = 0; n < 3; n += 1) turn(ONE, n);
+    expect(await send()).toBe("sent");
+    for (const key of keysOf(ONE, 2)) server.waiting.add(key);
+
+    const text = await command(["forget-session"]);
+    expect(text).toContain("Forgot 4 turns this session captured.");
+    expect(text).toContain("2 turns were still waiting to be saved, and never will be.");
+    expect(countKeys(dataDir, session(ONE))).toBe(0);
+  });
+
+  it("counts as forgotten what an answer names that it was not sent", async () => {
+    await allowed();
+    turn(ONE, 1);
+    await send();
+    const [first] = keysOf(ONE, 1);
+    server.forgetScript.push(() =>
+      Response.json(
+        { id: "f1", state: "pending", dropped: [first, first, "other", 7] },
+        { status: 202 },
+      ),
+    );
+    const text = await command(["forget-session"]);
+    expect(text).toContain("Forgot 1 turn this session captured.");
+    expect(text).toContain("1 turn was still waiting to be saved, and never will be.");
+  });
+
   it("forgets a session named by its ID", async () => {
     await allowed();
     turn(TWO, 1);

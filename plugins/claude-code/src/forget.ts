@@ -8,7 +8,9 @@
 // grant may forget after capture is off, so the person can still forget what was kept before.
 //
 // A key leaves the ledger only once the server has answered 202 for it. A forget stopped by a
-// limit, a lost connection or a sign-in keeps the rest for the next forget-session.
+// limit, a lost connection or a sign-in keeps the rest for the next forget-session. The answer
+// names, as `dropped`, the turns the server had kept but not yet saved: it took them back, so
+// they are never saved and never said to have failed. A server from before says none.
 
 import type { Fetch } from "./http.ts";
 import { request } from "./http.ts";
@@ -47,8 +49,10 @@ export type ForgetStop =
   | "refused";
 
 export interface ForgetResult {
-  /** Keys the server answered for. */
+  /** Keys the server answered for, less those it took back before they were saved. */
   readonly forgotten: number;
+  /** Keys the server had kept but not yet saved, and took back: they are never saved. */
+  readonly taken: number;
   /** Turns deleted here before they were sent. */
   readonly dropped: number;
   /** Keys left for the next forget-session. */
@@ -68,7 +72,7 @@ export interface ForgetOptions {
 }
 
 type Answer =
-  | { kind: "forgotten" }
+  | { kind: "forgotten"; taken: number }
   | { kind: "unauthorized" }
   | { kind: "limited"; retryAfterMs: number | undefined }
   | { kind: "unavailable"; retryAfterMs: number | undefined }
@@ -92,11 +96,24 @@ async function forgetBatch(
     return { kind: "unavailable", retryAfterMs: undefined };
   }
   const retryAfterMs = retryAfterOf(answer.headers.get("retry-after"), now);
-  if (answer.status === 202) return { kind: "forgotten" };
+  if (answer.status === 202) return { kind: "forgotten", taken: takenOf(answer.json, keys) };
   if (answer.status === 401) return { kind: "unauthorized" };
   if (answer.status === 429) return { kind: "limited", retryAfterMs };
   if (answer.status === 408 || answer.status >= 500) return { kind: "unavailable", retryAfterMs };
   return { kind: "refused" };
+}
+
+/**
+ * How many of `keys` the answer `json` names as taken back before they were saved. Only keys
+ * this batch sent count, each once, so an answer can never say more were taken than were sent.
+ */
+function takenOf(json: unknown, keys: readonly string[]): number {
+  if (typeof json !== "object" || json === null) return 0;
+  const dropped: unknown = Reflect.get(json, "dropped");
+  if (!Array.isArray(dropped)) return 0;
+  const sent = new Set(keys);
+  return new Set(dropped.filter((key): key is string => typeof key === "string" && sent.has(key)))
+    .size;
 }
 
 /** Forgets `session`'s captured turns. A server's answer never makes it throw. */
@@ -113,20 +130,22 @@ export async function forgetSession(options: ForgetOptions): Promise<ForgetResul
     await sleep(LOCK_POLL_MS);
     lock = takeLock(dataDir, now());
   }
-  if (lock === undefined) return { forgotten: 0, dropped: 0, left: 0, stop: "busy" };
+  if (lock === undefined) return { forgotten: 0, taken: 0, dropped: 0, left: 0, stop: "busy" };
 
   try {
     const keys = takeKeys(dataDir, session);
     const dropped = dropKeys(dataDir, keys);
     let done = 0;
+    let taken = 0;
     const stopped = (stop: ForgetStop, retryAfterMs?: number): ForgetResult => ({
-      forgotten: done,
+      forgotten: done - taken,
+      taken,
       dropped,
       left: keys.length - done,
       stop,
       ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
     });
-    if (keys.length === 0) return { forgotten: 0, dropped, left: 0 };
+    if (keys.length === 0) return { forgotten: 0, taken: 0, dropped, left: 0 };
 
     const kept = await readGrant(store, now());
     if (kept === "unreadable") return stopped("unreadable");
@@ -150,6 +169,7 @@ export async function forgetSession(options: ForgetOptions): Promise<ForgetResul
         case "forgotten":
           forgotten(dataDir, session, batch);
           done += batch.length;
+          taken += answer.taken;
           refreshed = false;
           continue;
         case "unauthorized": {
@@ -170,7 +190,7 @@ export async function forgetSession(options: ForgetOptions): Promise<ForgetResul
           return stopped("refused");
       }
     }
-    return { forgotten: done, dropped, left: 0 };
+    return { forgotten: done - taken, taken, dropped, left: 0 };
   } finally {
     lock.release();
   }

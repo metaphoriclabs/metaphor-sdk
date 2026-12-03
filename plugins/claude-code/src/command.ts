@@ -202,14 +202,19 @@ async function off(context: CommandContext): Promise<string> {
 }
 
 function forgetText(result: ForgetResult): string {
-  const { forgotten, dropped, left } = result;
+  const { forgotten, taken, dropped, left } = result;
   const lines: string[] = [];
-  if (forgotten === 0 && left === 0 && result.stop === undefined) {
+  if (forgotten === 0 && taken === 0 && left === 0 && result.stop === undefined) {
     return dropped > 0
       ? `Deleted ${turns(dropped)} of this session that had not been sent.`
       : "This session has no captured turns to forget.";
   }
   if (forgotten > 0) lines.push(`Forgot ${turns(forgotten)} this session captured.`);
+  if (taken > 0) {
+    lines.push(
+      `${turns(taken)} ${taken === 1 ? "was" : "were"} still waiting to be saved, and never will be.`,
+    );
+  }
   if (dropped > 0) lines.push(`${turns(dropped)} had not been sent yet, and were deleted here.`);
   const rest = `${turns(left)} ${left === 1 ? "is" : "are"} left to forget`;
   switch (result.stop) {

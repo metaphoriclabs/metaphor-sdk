@@ -33,6 +33,8 @@ export interface FakeServer {
   readonly captureScript: ((request: IncomingMessage) => Response | undefined)[];
   /** The keys of each forget the server took, one list a request. */
   readonly forgets: string[][];
+  /** Keys kept but not yet written: a forget takes them back and names them `dropped`. */
+  readonly waiting: Set<string>;
   /** What /capture/forget answers next, before anything else, while it has entries. */
   readonly forgetScript: ((request: IncomingMessage) => Response | undefined)[];
   /** The scope the consent page grants: what was asked unless set. */
@@ -75,6 +77,7 @@ export async function fakeServer(): Promise<FakeServer> {
     issued: [],
     captureScript: [],
     forgets: [],
+    waiting: new Set(),
     forgetScript: [],
     grantScope: undefined,
     refuseRefresh: false,
@@ -207,8 +210,9 @@ export async function fakeServer(): Promise<FakeServer> {
         return send(response, 400, { error: { code: "invalid-request" } });
       }
       state.forgets.push(keys);
+      const dropped = keys.filter((key) => state.waiting.delete(key));
       for (const key of keys) state.kept.delete(key);
-      return send(response, 202, { id: randomBytes(8).toString("hex"), state: "pending" });
+      return send(response, 202, { id: randomBytes(8).toString("hex"), state: "pending", dropped });
     }
     if (url.pathname === "/capture") {
       const scripted = state.captureScript.shift()?.(request);
