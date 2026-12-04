@@ -50,8 +50,9 @@ components:
         written. Read it again in a few seconds.
 
         - `not-saved` (404): the memory was accepted, but could not be written
-        in 24 hours, so it was dropped and nothing of it is kept. Write it
-        again. This answer is given for 31 days, then `not-found`.
+        in 24 hours, or the business's own provider key failed for 7 days, so it
+        was dropped and nothing of it is kept. Write it again. This answer is
+        given for 31 days, then `not-found`.
 
         - `key-limit` (409): the tenant or the user holds as many working keys
         as it may.
@@ -969,7 +970,9 @@ paths:
         accepted before it, usually within seconds. Until then, reading it
         answers 404 `not-ready`, and recall does not return it. A memory the
         space cannot write in 24 hours is dropped, and reading it answers 404
-        `not-saved`. A space holds at most 1,000 memories, or 8 MiB, accepted
+        `not-saved`. A business that brings its own provider key and whose key
+        fails has its writes wait, tried once an hour, for 7 days before they
+        are dropped. A space holds at most 1,000 memories, or 8 MiB, accepted
         and not yet written; past that a write answers 429 `inbox-full` and
         keeps nothing. The acting user is its author. An audience naming a group
         that does not exist and one naming a group the user is not in are
@@ -1708,9 +1711,9 @@ paths:
           description: "`not-found`: no such memory, or no such shared space. `not-ready`:
             the memory was accepted and is waiting to be written; read it again
             in a few seconds. `not-saved`: the memory was accepted but could not
-            be written in 24 hours, so it was dropped and nothing of it is kept;
-            write it again. `not-saved` is answered for 31 days, then
-            `not-found`."
+            be written in 24 hours, or the business's own provider key failed
+            for 7 days, so it was dropped and nothing of it is kept; write it
+            again. `not-saved` is answered for 31 days, then `not-found`."
           content:
             application/json:
               schema:

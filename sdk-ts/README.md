@@ -47,7 +47,7 @@ Every space call goes to the client's `space` (`personal` by default) as its `us
 
 ## Writes are kept first, then written
 
-`remember` answers once the API holds the memory, before it is written. Until it is, `memories.get` rejects with code `not-ready`. `memories.waitUntilWritten` asks until it is written, for up to 60 seconds by default. Nothing it does runs past that time, retries and waits included. A memory that could not be written in 24 hours rejects with `not-saved`: write it again.
+`remember` answers once the API holds the memory, before it is written. Until it is, `memories.get` rejects with code `not-ready`. `memories.waitUntilWritten` asks until it is written, for up to 60 seconds by default. Nothing it does runs past that time, retries and waits included. A memory that could not be written in 24 hours, or for 7 days while the business's own provider key failed, rejects with `not-saved`: write it again.
 
 ## Errors
 

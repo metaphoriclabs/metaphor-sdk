@@ -62,6 +62,14 @@ export const INBOX_LIMITS = { messages: 1_000, bytes: 8 * 1024 * 1024 } as const
  */
 export const WRITE_TRIES_HOURS = 24;
 
+/**
+ * How long a space that writes with the business's own provider key waits for that key to work
+ * again, in days, once the provider refuses it or says it has no quota left. Its writes wait,
+ * tried once an hour, for this long from the first refusal; then every one still waiting is
+ * dropped together and answers `not-saved`.
+ */
+export const KEY_FAILED_DAYS = 7;
+
 /** How many days a read of a memory that could not be saved answers `not-saved`. */
 export const NOT_SAVED_KEPT_DAYS = 31;
 
@@ -102,7 +110,7 @@ export const ErrorCode = z.enum(ERROR_CODES).openapi("ErrorCode", {
     "- `forbidden` (403): the API key does not allow this.",
     "- `not-found` (404): no such route, or no such thing at it.",
     "- `not-ready` (404): the memory was accepted and is waiting to be written. Read it again in a few seconds.",
-    `- \`not-saved\` (404): the memory was accepted, but could not be written in ${WRITE_TRIES_HOURS} hours, so it was dropped and nothing of it is kept. Write it again. This answer is given for ${NOT_SAVED_KEPT_DAYS} days, then \`not-found\`.`,
+    `- \`not-saved\` (404): the memory was accepted, but could not be written in ${WRITE_TRIES_HOURS} hours, or the business's own provider key failed for ${KEY_FAILED_DAYS} days, so it was dropped and nothing of it is kept. Write it again. This answer is given for ${NOT_SAVED_KEPT_DAYS} days, then \`not-found\`.`,
     "- `key-limit` (409): the tenant or the user holds as many working keys as it may.",
     "- `conflict` (409): the request disagrees with what is kept, such as a source ID already used.",
     "- `forget-undone` (409): a forget sent again under an `Idempotency-Key` whose forget was undone. Nothing was taken.",
@@ -927,7 +935,7 @@ export const writeMemoryRoute = createRoute({
   method: "post",
   path: "/v1/spaces/{space_id}/memories",
   summary: "Write a memory",
-  description: `Needs \`memories:write\`. Answers once the memory is kept, before it is ready for recall. The space writes it in order behind the memories accepted before it, usually within seconds. Until then, reading it answers 404 \`not-ready\`, and recall does not return it. A memory the space cannot write in ${WRITE_TRIES_HOURS} hours is dropped, and reading it answers 404 \`not-saved\`. A space holds at most ${INBOX_LIMITS.messages.toLocaleString("en")} memories, or ${INBOX_LIMITS.bytes / 1024 / 1024} MiB, accepted and not yet written; past that a write answers 429 \`inbox-full\` and keeps nothing. The acting user is its author. An audience naming a group that does not exist and one naming a group the user is not in are refused the same. The body may be up to ${BODY_LIMITS.writeMemory.toLocaleString("en")} bytes.`,
+  description: `Needs \`memories:write\`. Answers once the memory is kept, before it is ready for recall. The space writes it in order behind the memories accepted before it, usually within seconds. Until then, reading it answers 404 \`not-ready\`, and recall does not return it. A memory the space cannot write in ${WRITE_TRIES_HOURS} hours is dropped, and reading it answers 404 \`not-saved\`. A business that brings its own provider key and whose key fails has its writes wait, tried once an hour, for ${KEY_FAILED_DAYS} days before they are dropped. A space holds at most ${INBOX_LIMITS.messages.toLocaleString("en")} memories, or ${INBOX_LIMITS.bytes / 1024 / 1024} MiB, accepted and not yet written; past that a write answers 429 \`inbox-full\` and keeps nothing. The acting user is its author. An audience naming a group that does not exist and one naming a group the user is not in are refused the same. The body may be up to ${BODY_LIMITS.writeMemory.toLocaleString("en")} bytes.`,
   security,
   request: {
     headers: actingUser,
@@ -989,7 +997,7 @@ export const getMemoryRoute = createRoute({
     200: { description: "The memory.", content: { "application/json": { schema: Memory } } },
     ...acting,
     404: refused(
-      `\`not-found\`: no such memory, or no such shared space. \`not-ready\`: the memory was accepted and is waiting to be written; read it again in a few seconds. \`not-saved\`: the memory was accepted but could not be written in ${WRITE_TRIES_HOURS} hours, so it was dropped and nothing of it is kept; write it again. \`not-saved\` is answered for ${NOT_SAVED_KEPT_DAYS} days, then \`not-found\`.`,
+      `\`not-found\`: no such memory, or no such shared space. \`not-ready\`: the memory was accepted and is waiting to be written; read it again in a few seconds. \`not-saved\`: the memory was accepted but could not be written in ${WRITE_TRIES_HOURS} hours, or the business's own provider key failed for ${KEY_FAILED_DAYS} days, so it was dropped and nothing of it is kept; write it again. \`not-saved\` is answered for ${NOT_SAVED_KEPT_DAYS} days, then \`not-found\`.`,
     ),
     409: erasedOrRefused,
   },
