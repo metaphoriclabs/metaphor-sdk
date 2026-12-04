@@ -103,3 +103,37 @@ export const BOUND_RULES = [
 
 /** BOUND_RULES as a Markdown list, one line a rule. */
 export const BOUND_RULE_LIST = BOUND_RULES.map((rule) => `- ${rule}`).join("\n");
+
+/**
+ * Which space a memory goes in, for a client also given its project's shared space (TEAM_RULES):
+ * ABOUT_RULE, and "team" for what everyone in the project should read. A wrong "team" shows the
+ * person's words to every member, so when it isn't clear the rule still picks "person".
+ */
+export const TEAM_ABOUT_RULE =
+  'Say what each memory is about. A fact about me, my people or my preferences is about "person", and stays mine. A fact about the project, such as its code, a repo rule or a decision for the project, is about "project", and the project\'s owner can read it. Something everyone in the project should know, such as a decision the team made together or how the team works, is about "team", and everyone in the project reads it. When it isn\'t clear, choose "person".';
+
+/** Clear cases of TEAM_ABOUT_RULE, as the team's remember tool shows them to the agent. */
+export const TEAM_ABOUT_EXAMPLES = [
+  { content: "Ana prefers short answers with no preamble", about: "person" },
+  { content: "Ana's manager is Sam Okafor", about: "person" },
+  { content: "The billing repo runs its tests with pnpm test", about: "project" },
+  { content: "The team chose Postgres over MySQL for the ledger, for row locks", about: "team" },
+] as const;
+
+/**
+ * The rules for a client given its project's shared space: BOUND_RULES, with TEAM_ABOUT_RULE in
+ * the place of ABOUT_RULE.
+ */
+export const TEAM_RULES = [
+  MEMORY_RULE,
+  RECALL_RULE,
+  REMEMBER_RULE,
+  TEAM_ABOUT_RULE,
+  CHECK_RULE,
+  DONT_REMEMBER_RULE,
+  FORGET_RULE,
+  STARTING_RULE,
+] as const;
+
+/** TEAM_RULES as a Markdown list, one line a rule. */
+export const TEAM_RULE_LIST = TEAM_RULES.map((rule) => `- ${rule}`).join("\n");

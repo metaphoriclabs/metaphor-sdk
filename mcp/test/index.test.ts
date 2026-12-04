@@ -1,9 +1,9 @@
 // How each tool's answer reads to the model, and the rules its input is held to.
 
-import { undoForgetRoute } from "@metaphoriclabs/contract";
+import { SHARED_SPACE_LABEL, undoForgetRoute } from "@metaphoriclabs/contract";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { BOUND_TOOLS, resultOf, TOOLS } from "../src/index.ts";
+import { BOUND_TOOLS, resultOf, TEAM_TOOLS, TOOLS } from "../src/index.ts";
 
 /** `key` with only its group `group` (0 to 4) in uppercase, so each group's case is tested alone. */
 const upperIn = (key: string, group: number) =>
@@ -76,6 +76,22 @@ describe("resultOf", () => {
     );
     const elsewhere = { items: [{ ...body.items[0], from: "shared" }] };
     expect(resultOf("recall", 200, elsewhere).isError).toBe(true);
+  });
+
+  it("names a line from the project's shared space, for a client given it", () => {
+    const body = {
+      items: [
+        {
+          text: "Ships on Thursdays",
+          heading: null,
+          occurred_at: null,
+          memory_ids: [ID],
+          from: "team",
+        },
+      ],
+    };
+    expect(SHARED_SPACE_LABEL).toBe("team");
+    expect(resultOf("recall", 200, body).text).toBe(`- Ships on Thursdays [from team: ${ID}]`);
   });
 
   it("reads a recall whose line has a relevance it can't be as a failure", () => {
@@ -225,6 +241,65 @@ describe("BOUND_TOOLS", () => {
   it("tell the agent the project's owner can read what is kept about the project", () => {
     expect(BOUND_TOOLS.remember.inputSchema.about.description).toContain(
       `"project" keeps it in the project's space, which the project's owner can read.`,
+    );
+  });
+});
+
+describe("TEAM_TOOLS", () => {
+  const team = (tool: keyof typeof TEAM_TOOLS) => z.object(TEAM_TOOLS[tool].inputSchema);
+
+  it("are TOOLS' three, by the same names and with the same hints", () => {
+    expect(Object.keys(TEAM_TOOLS)).toEqual(Object.keys(TOOLS));
+    for (const name of ["remember", "recall", "forget"] as const) {
+      expect(TEAM_TOOLS[name].annotations).toEqual(TOOLS[name].annotations);
+    }
+  });
+
+  it("leave BOUND_TOOLS as they were, so a client not given the shared space sees no change", () => {
+    for (const about of ["person", "project"]) {
+      expect(
+        z.object(BOUND_TOOLS.remember.inputSchema).safeParse({ content: "x", about }).success,
+      ).toBe(true);
+    }
+    expect(
+      z.object(BOUND_TOOLS.remember.inputSchema).safeParse({ content: "x", about: "team" }).success,
+    ).toBe(false);
+    expect(
+      z.object(BOUND_TOOLS.forget.inputSchema).safeParse({ memory_ids: [ID], from: "team" })
+        .success,
+    ).toBe(false);
+    for (const tool of [...Object.values(BOUND_TOOLS), ...Object.values(TOOLS)]) {
+      expect(tool.description).not.toContain('"team"');
+    }
+  });
+
+  it("ask what each memory is about, and take the three spaces", () => {
+    expect(team("remember").safeParse({ content: "Prefers tea" }).success).toBe(false);
+    for (const about of ["person", "project", "team"]) {
+      expect(team("remember").safeParse({ content: "Prefers tea", about }).success).toBe(true);
+    }
+    for (const about of ["personal", "shared", "Team", "", null]) {
+      expect(team("remember").safeParse({ content: "x", about }).success, String(about)).toBe(
+        false,
+      );
+    }
+    expect(team("forget").safeParse({ memory_ids: [ID] }).success).toBe(true);
+    for (const from of ["personal", "project", "team"]) {
+      expect(team("forget").safeParse({ memory_ids: [ID], from }).success).toBe(true);
+    }
+    expect(team("forget").safeParse({ memory_ids: [ID], from: "shared" }).success).toBe(false);
+  });
+
+  it("tell the agent who reads the team's space, and that a forget there takes only the person's own", () => {
+    expect(TEAM_TOOLS.remember.inputSchema.about.description).toContain(
+      `"team" keeps it in the project's shared space, which everyone in the project reads.`,
+    );
+    expect(TEAM_TOOLS.recall.description).toContain("the team's");
+    expect(TEAM_TOOLS.forget.description).toContain(
+      "A forget in the project's or the team's space can't be undone.",
+    );
+    expect(TEAM_TOOLS.forget.description).toContain(
+      "In the team's space, only memories the person kept are forgotten.",
     );
   });
 });

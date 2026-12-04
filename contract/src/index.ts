@@ -74,6 +74,13 @@ export const KEY_FAILED_DAYS = 7;
 export const NOT_SAVED_KEPT_DAYS = 31;
 
 /**
+ * The name an MCP client gives a project's shared space, which every member of the project
+ * remembers in, recalls from and forgets in: a remember's `about`, and the `from` of a recall's
+ * line and a forget. The name is still to be settled.
+ */
+export const SHARED_SPACE_LABEL = "team";
+
+/**
  * The HTTP status each code always comes with: one entry for every code in `ERROR_CODES`, and
  * no other. A code is never renamed or given another status: a client may branch on it. New
  * codes may be added, so a client treats one it does not know by its status alone.

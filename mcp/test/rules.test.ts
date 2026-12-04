@@ -3,7 +3,7 @@
 // apps/console); each takes the text from here.
 
 import { describe, expect, it } from "vitest";
-import { BOUND_TOOLS, TOOLS } from "../src/index.ts";
+import { BOUND_TOOLS, TEAM_TOOLS, TOOLS } from "../src/index.ts";
 import {
   ABOUT_EXAMPLES,
   ABOUT_RULE,
@@ -18,6 +18,10 @@ import {
   RULE_LIST,
   RULES,
   STARTING_RULE,
+  TEAM_ABOUT_EXAMPLES,
+  TEAM_ABOUT_RULE,
+  TEAM_RULE_LIST,
+  TEAM_RULES,
 } from "../src/rules.ts";
 
 describe("the rules", () => {
@@ -150,5 +154,60 @@ describe("the rule for a client bound to a project", () => {
     for (const tool of [BOUND_TOOLS.recall, BOUND_TOOLS.forget, ...Object.values(TOOLS)]) {
       expect(tool.description).not.toContain(ABOUT_RULE);
     }
+  });
+});
+
+describe("the rule for a client given its project's shared space", () => {
+  it("puts the team's rule where the bound one goes, and changes no other", () => {
+    expect(TEAM_RULES).toEqual(
+      BOUND_RULES.map((rule) => (rule === ABOUT_RULE ? TEAM_ABOUT_RULE : rule)),
+    );
+    expect(TEAM_RULE_LIST.split("\n")).toEqual(TEAM_RULES.map((rule) => `- ${rule}`));
+    expect(BOUND_RULE_LIST).not.toContain(TEAM_ABOUT_RULE);
+  });
+
+  it("keeps the person's own facts out of both shared spaces, and picks the person when unsure", () => {
+    expect(
+      TEAM_ABOUT_RULE.startsWith(
+        ABOUT_RULE.replace(/ When it isn't clear, choose "person"\.$/, ""),
+      ),
+    ).toBe(true);
+    expect(TEAM_ABOUT_RULE).toContain('is about "team", and everyone in the project reads it');
+    expect(TEAM_ABOUT_RULE.endsWith('When it isn\'t clear, choose "person".')).toBe(true);
+  });
+
+  // A decision the team made together is the team's to read; a repo's rule stays the project's.
+  it("shows clear examples of each space, and the remember tool carries them all", () => {
+    expect(TEAM_ABOUT_EXAMPLES).toEqual([
+      { content: "Ana prefers short answers with no preamble", about: "person" },
+      { content: "Ana's manager is Sam Okafor", about: "person" },
+      { content: "The billing repo runs its tests with pnpm test", about: "project" },
+      {
+        content: "The team chose Postgres over MySQL for the ledger, for row locks",
+        about: "team",
+      },
+    ]);
+    const field = TEAM_TOOLS.remember.inputSchema.about.description ?? "";
+    for (const { content, about } of TEAM_ABOUT_EXAMPLES) {
+      expect(field).toContain(`"${content}" is about "${about}"`);
+    }
+    expect(field).toContain('When it isn\'t clear, choose "person".');
+  });
+
+  it("is carried by the team's remember alone, where the bound remember carries its own", () => {
+    expect(
+      TEAM_TOOLS.remember.description.endsWith(
+        [REMEMBER_RULE, TEAM_ABOUT_RULE, CHECK_RULE, DONT_REMEMBER_RULE, STARTING_RULE].join(" "),
+      ),
+    ).toBe(true);
+    for (const tool of [TEAM_TOOLS.recall, TEAM_TOOLS.forget, ...Object.values(BOUND_TOOLS)]) {
+      expect(tool.description).not.toContain(TEAM_ABOUT_RULE);
+    }
+    expect(TEAM_TOOLS.forget.description.endsWith([FORGET_RULE, STARTING_RULE].join(" "))).toBe(
+      true,
+    );
+    expect(TEAM_TOOLS.recall.description.endsWith([RECALL_RULE, STARTING_RULE].join(" "))).toBe(
+      true,
+    );
   });
 });

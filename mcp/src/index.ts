@@ -13,11 +13,15 @@
 // working in two spaces, the person's own and theirs in the project, which the business's owner
 // can read. Remember says which one each memory is about, recall reads both and names each
 // line's space, and forget takes the space to forget in. Every other client keeps TOOLS.
+//
+// A bound client also given its project's shared space gets TEAM_TOOLS: the same, with a third
+// space, "team" (SHARED_SPACE_LABEL), which everyone in the project reads.
 
 import {
   type Forget as ForgetAnswer,
   type Recall,
   RecallRequest,
+  SHARED_SPACE_LABEL,
   WriteMemory,
   type WrittenMemory as WrittenAnswer,
   WrittenMemory,
@@ -32,6 +36,8 @@ import {
   RECALL_RULE,
   REMEMBER_RULE,
   STARTING_RULE,
+  TEAM_ABOUT_EXAMPLES,
+  TEAM_ABOUT_RULE,
 } from "./rules.ts";
 
 export * from "./rules.ts";
@@ -162,6 +168,51 @@ export const BOUND_TOOLS = {
   forget: boundForget,
 } as const;
 
+/** The spaces a client given its project's shared space works in, as recall and forget name them. */
+const TEAM_SPACES = ["personal", "project", SHARED_SPACE_LABEL] as const;
+
+const teamRemember = {
+  ...remember,
+  description: `Keep something to recall in later conversations, in the person's own space, in the project's, or in the team's. Answers with the memory's ID. ${REMEMBER_RULE} ${TEAM_ABOUT_RULE} ${CHECK_RULE} ${DONT_REMEMBER_RULE} ${STARTING_RULE}`,
+  inputSchema: {
+    ...remember.inputSchema,
+    about: z
+      .enum(["person", "project", SHARED_SPACE_LABEL])
+      .describe(
+        `What the memory is about. "person" keeps it in the person's own space, which only they read. "project" keeps it in the project's space, which the project's owner can read. "team" keeps it in the project's shared space, which everyone in the project reads. When it isn't clear, choose "person". For example: ${TEAM_ABOUT_EXAMPLES.map(({ content, about }) => `"${content}" is about "${about}"`).join("; ")}.`,
+      ),
+  },
+} satisfies ToolDefinition<z.ZodRawShape>;
+
+const teamRecall = {
+  ...recall,
+  description: `Find what is remembered that bears on a question, asked in plain words, such as \`what does the person prefer for code review?\`. Reads the person's own space, the project's and the team's. Answers with lines of context, each naming its space and the IDs of the memories it came from. ${RECALL_RULE} ${STARTING_RULE}`,
+} satisfies ToolDefinition<z.ZodRawShape>;
+
+const teamForget = {
+  ...forget,
+  description: `Forget memories by their IDs, as remember and recall give them, from one space. They leave recall at once. You can't undo it. The person can undo a forget in their own space, until the time the answer gives, with their own API key that may forget: POST /v1/spaces/personal/forgets/{forget_id}/undo, with the forget's ID from the answer. A forget in the project's or the team's space can't be undone. In the team's space, only memories the person kept are forgotten. After that, nothing of them can be read again. ${FORGET_RULE} ${STARTING_RULE}`,
+  inputSchema: {
+    ...forget.inputSchema,
+    from: z
+      .enum(TEAM_SPACES)
+      .optional()
+      .describe(
+        'The space the memories are in, as recall names it. Without it, "personal". IDs from different spaces go in separate calls.',
+      ),
+  },
+} satisfies ToolDefinition<z.ZodRawShape>;
+
+/**
+ * Every tool for a client given its project's shared space, by the name a client calls it. The
+ * names are TOOLS' own, so resultOf reads any of them.
+ */
+export const TEAM_TOOLS = {
+  remember: teamRemember,
+  recall: teamRecall,
+  forget: teamForget,
+} as const;
+
 export type ToolName = keyof typeof TOOLS;
 
 /** A tool's answer as the model reads it, and the API's own answer beside it. */
@@ -192,7 +243,7 @@ const parsed = <T>(schema: z.ZodType<T>, body: unknown): T | undefined => {
 
 const WrittenBody: z.ZodType<Pick<WrittenAnswer, "id">> = z.object({ id: z.string() });
 /** A recall's line, and for a client bound to a project, the space it came from. */
-type RecalledLine = Recall["items"][number] & { from?: (typeof SPACES)[number] | undefined };
+type RecalledLine = Recall["items"][number] & { from?: (typeof TEAM_SPACES)[number] | undefined };
 const RecallBody: z.ZodType<{ items: RecalledLine[] }> = z.object({
   items: z.array(
     z.object({
@@ -200,8 +251,10 @@ const RecallBody: z.ZodType<{ items: RecalledLine[] }> = z.object({
       heading: z.string().nullable(),
       occurred_at: z.string().nullable(),
       memory_ids: z.array(z.string()),
-      // The line's space, for a client bound to a project. Others get none.
-      from: z.enum(SPACES).optional(),
+      // The line's space, for a client bound to a project. Others get none. Only a client given
+      // TEAM_TOOLS is sent a line from the team's: api sends none where the MCP server did not
+      // say it serves them, as one from before TEAM_TOOLS reads no such line.
+      from: z.enum(TEAM_SPACES).optional(),
       // Read but not shown: the lines already come in the order to read them. An API from
       // before relevance sends none.
       relevance: z.number().min(0).max(1).nullable().default(null),
