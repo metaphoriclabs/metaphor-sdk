@@ -179,7 +179,7 @@ const teamRemember = {
     about: z
       .enum(["person", "project", SHARED_SPACE_LABEL])
       .describe(
-        `What the memory is about. "person" keeps it in the person's own space, which only they read. "project" keeps it in the project's space, which the project's owner can read. "team" keeps it in the project's shared space, which everyone in the project reads. When it isn't clear, choose "person". For example: ${TEAM_ABOUT_EXAMPLES.map(({ content, about }) => `"${content}" is about "${about}"`).join("; ")}.`,
+        `What the memory is about. "person" keeps it in the person's own space, which only they read. "project" keeps it in the person's own space in the project, which only they read. "team" keeps it in the project's shared space, which everyone in the project reads. When it isn't clear, choose "person". For example: ${TEAM_ABOUT_EXAMPLES.map(({ content, about }) => `"${content}" is about "${about}"`).join("; ")}.`,
       ),
   },
 } satisfies ToolDefinition<z.ZodRawShape>;

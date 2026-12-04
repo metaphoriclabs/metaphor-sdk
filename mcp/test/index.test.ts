@@ -294,6 +294,10 @@ describe("TEAM_TOOLS", () => {
     expect(TEAM_TOOLS.remember.inputSchema.about.description).toContain(
       `"team" keeps it in the project's shared space, which everyone in the project reads.`,
     );
+    expect(TEAM_TOOLS.remember.inputSchema.about.description).toContain(
+      `"project" keeps it in the person's own space in the project, which only they read.`,
+    );
+    expect(TEAM_TOOLS.remember.inputSchema.about.description).not.toContain("owner");
     expect(TEAM_TOOLS.recall.description).toContain("the team's");
     expect(TEAM_TOOLS.forget.description).toContain(
       "A forget in the project's or the team's space can't be undone.",

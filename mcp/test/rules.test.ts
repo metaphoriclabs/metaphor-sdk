@@ -167,11 +167,12 @@ describe("the rule for a client given its project's shared space", () => {
   });
 
   it("keeps the person's own facts out of both shared spaces, and picks the person when unsure", () => {
-    expect(
-      TEAM_ABOUT_RULE.startsWith(
-        ABOUT_RULE.replace(/ When it isn't clear, choose "person"\.$/, ""),
-      ),
-    ).toBe(true);
+    const person = ABOUT_RULE.slice(0, ABOUT_RULE.indexOf(" and stays mine.") + 16);
+    expect(TEAM_ABOUT_RULE.startsWith(person)).toBe(true);
+    // With shared spaces the project's export leaves the person's space in it out, so the
+    // agent is never told the owner reads what it keeps there.
+    expect(TEAM_ABOUT_RULE).toContain('is about "project", and stays mine.');
+    expect(TEAM_ABOUT_RULE).not.toContain("owner");
     expect(TEAM_ABOUT_RULE).toContain('is about "team", and everyone in the project reads it');
     expect(TEAM_ABOUT_RULE.endsWith('When it isn\'t clear, choose "person".')).toBe(true);
   });
